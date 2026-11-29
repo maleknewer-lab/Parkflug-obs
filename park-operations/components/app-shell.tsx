@@ -10,6 +10,8 @@ type Props = {
   user: { name: string; roleLabel: string };
   nav: NavItem[];
   logout: () => Promise<void>;
+  /** signs out without ending the shift */
+  switchUser?: () => Promise<void>;
   children: React.ReactNode;
 };
 
@@ -17,7 +19,7 @@ const initials = (name: string) =>
   name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join("") || "?";
 
 /** Markup and class names are 1:1 from the approved UI (docs/ui-html/uebersicht.html). */
-export function AppShell({ user, nav, logout, children }: Props) {
+export function AppShell({ user, nav, logout, switchUser, children }: Props) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
 
@@ -50,7 +52,6 @@ export function AppShell({ user, nav, logout, children }: Props) {
         <div className="logo"><span className="m">P</span>Park Operations</div>
         {current && <span className="crumb">· {current.label}</span>}
         <span className="sp" />
-        <span className="live"><i />Flugdaten live · DUS</span>
         <button className="iconbtn" aria-label="Hell/Dunkel umschalten" onClick={toggleTheme}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" /></svg>
         </button>
@@ -80,9 +81,14 @@ export function AppShell({ user, nav, logout, children }: Props) {
             ))}
           </div>
         ))}
-        <form action={logout} style={{ marginTop: 12 }}>
-          <button className="btn" type="submit" style={{ width: "100%" }}>Schicht beenden &amp; abmelden</button>
+        <form action={logout} className="menu-act">
+          <button className="btn" type="submit">Schicht beenden &amp; abmelden</button>
         </form>
+        {switchUser && (
+          <form action={switchUser} className="menu-act">
+            <button className="btn soft" type="submit">Benutzer wechseln (Schicht läuft weiter)</button>
+          </form>
+        )}
       </nav>
 
       <main id="app">{children}</main>

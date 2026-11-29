@@ -51,3 +51,18 @@ export async function setActiveAction(formData: FormData) {
   if (!active) await endShift(id); // deactivation ends an open shift (CLAUDE.md)
   revalidatePath("/admin/staff");
 }
+
+/** Admin changes another employee's role (never their own, so the last admin cannot lock himself out). */
+export async function setRoleAction(formData: FormData) {
+  const me = await requireRole("admin");
+  const id = String(formData.get("id") ?? "");
+  const role = String(formData.get("role") ?? "");
+  if (id === me.id || !["admin", "dispo", "fahrer"].includes(role)) return;
+  const user = await db.user.findUnique({ where: { id }, select: { role: true } });
+  if (!user || user.role === role) return;
+  await db.user.update({ where: { id }, data: { role: role as "admin" | "dispo" | "fahrer" } });
+  await db.activityLog.create({
+    data: { userId: me.id, entity: "User", entityId: id, action: "role_change", changes: { role: { from: user.role, to: role } } },
+  });
+  revalidatePath("/admin/staff");
+}
