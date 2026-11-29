@@ -98,7 +98,9 @@ model Company {
   active  Boolean @default(true)
   createdAt DateTime @default(now())
 
-  brands Brand[]
+  brands       Brand[]
+  cashEntries  CashEntry[]
+  cashClosings CashClosing[]
 }
 
 // ───────── Payment accounts ─────────
@@ -487,9 +489,13 @@ model CashEntry {
   booking   Booking? @relation(fields: [bookingId], references: [id])
   userId    String
   user      User @relation(fields: [userId], references: [id])
+  // Register = company (legal entity) of the booking's brand; null while brands have no company yet
+  companyId String?
+  company   Company? @relation(fields: [companyId], references: [id])
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
+  @@index([createdAt])
 }
 
 // Never edited after creation (GoBD); corrections are new entries.
@@ -500,6 +506,11 @@ model CashClosing {
   expectedCents Int
   countedCents  Int
   differenceCents Int
+  cashCents   Int @default(0) // cash taken that day (expected = opening float + cash)
+  note        String?
+  // Register = company; null = brands without a company yet (one shared register)
+  companyId   String?
+  company     Company? @relation(fields: [companyId], references: [id])
   userId      String
   user        User @relation(fields: [userId], references: [id])
   createdAt   DateTime @default(now())
