@@ -63,6 +63,9 @@ html[data-theme="dark"] .pub {
 .pub-card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 18px; display: grid; gap: 14px; }
 .pub-card h2 { font-size: 17px; font-weight: 700; }
 .pub-muted { color: var(--muted); font-size: 14px; }
+.pub-note { color: var(--muted); font-size: 14px; margin: 0; }
+.pub-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.pub-form { display: grid; gap: 14px; }
 .pub-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
 .pub-g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (max-width: 560px) { .pub-g2 { grid-template-columns: 1fr; } }
@@ -123,6 +126,9 @@ textarea.pub-inp { min-height: 88px; resize: vertical; }
   padding: 12px 18px; font-weight: 600; background: var(--brand); color: var(--brand-ink); text-decoration: none; cursor: pointer; min-height: 48px; }
 .pub-btn:hover { filter: brightness(1.06); }
 .pub-btn.go { background: var(--accent); color: var(--accent-ink); }
+/* `.pub a` / `.pub button` reset the colour with a stronger selector: restore the button text colours */
+.pub .pub-btn { color: var(--brand-ink); }
+.pub .pub-btn.go { color: var(--accent-ink); }
 .pub-btn.lg { padding: 15px 18px; font-size: 16px; border-radius: 14px; width: 100%; }
 .pub-btn:disabled { opacity: .45; cursor: not-allowed; }
 .pub-error { border: 1px solid var(--red); background: var(--red-soft); color: var(--red); border-radius: 12px; padding: 12px; font-weight: 600; }

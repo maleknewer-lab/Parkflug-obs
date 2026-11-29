@@ -18,6 +18,7 @@ import { keysFor } from "@/lib/payments/account";
 import { methodsFor, parsePaymentChoice, stripeTypesFor } from "@/lib/payments/methods";
 import { onlineStatus } from "@/lib/payments/status";
 import { MIN_ONLINE_CENTS } from "@/lib/payments/rules";
+import { hitClient, TOO_MANY } from "@/lib/security/rate-limit";
 import { cancelPaymentIntent, createPaymentIntent, StripeApiError, type StripeIntent } from "@/lib/stripe/client";
 
 export type CheckoutState = { error?: string; values?: Record<string, string> };
@@ -43,6 +44,7 @@ async function createPublicBookingInner(fd: FormData): Promise<CheckoutState> {
 
   const checkoutKey = text("checkoutKey");
   if (!UUID.test(checkoutKey)) return fail("Die Sitzung ist abgelaufen. Bitte laden Sie die Seite neu.");
+  if (!(await hitClient("checkout"))) return fail(TOO_MANY);
 
   // Consent: AGB + Datenschutz are mandatory, the SMS opt-in is optional and never pre-ticked
   const consent = readConsent(text);

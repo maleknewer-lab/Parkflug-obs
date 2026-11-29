@@ -2,9 +2,11 @@
 
 // Live price for the public booking form (no personal data). Called while the visitor changes dates,
 // persons, extras or the coupon. Everything is decided on the server with the same code as the final
-// booking: the browser only displays what comes back. Rate limiting for this endpoint comes with PR 4.
+// booking: the browser only displays what comes back. Price checks that carry a
+// coupon code are rate-limited per client, so coupon codes cannot be probed by a script.
 
 import { loadPublicBrand, quoteForBrand } from "@/lib/booking/public-quote";
+import { hitClient } from "@/lib/security/rate-limit";
 
 export type PublicQuoteView =
   | {
@@ -29,6 +31,9 @@ export async function quotePublicAction(input: { slug: string; fields: Record<st
     const allowed = new Set([...TRIP_FIELDS, ...brand.extras.map((e) => `extra_${e.id}`)]);
     const raw = input.fields ?? {};
     const get = (name: string) => (allowed.has(name) ? String(raw[name] ?? "").slice(0, 60) : "");
+    if (get("couponCode").trim() && !(await hitClient("coupon"))) {
+      return { ok: false, error: "Zu viele Gutschein-Prüfungen. Bitte versuchen Sie es in einigen Minuten erneut.", rateTotals: {} };
+    }
     const now = new Date();
 
     // Price of EVERY bookable rate for these dates (shown on the rate cards)
