@@ -3,3 +3,34 @@
   --font:var(--font-geist),ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
   --mono:var(--font-geist-mono),ui-monospace,"SF Mono",Menlo,monospace;
 }
+
+/* ───────── Kit additions for the operations screens (Phase 4). The approved prototype sets these with
+   inline styles or JS buttons; here they are classes, so pages stay free of one-off styles. ───────── */
+a.ctile,.seg a{text-decoration:none}
+.seg a{padding:7px 12px;border-radius:9px;font-weight:600;color:var(--muted);font-size:14px;display:inline-flex;align-items:center;justify-content:center;min-height:36px}
+.seg a.on{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+.seg.wide{width:100%;flex-wrap:nowrap}
+.seg.wide>*{flex:1}
+/* radio choices that look like a segmented control (Bar / EC) */
+.seg label{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:7px 14px;border-radius:9px;font-weight:600;color:var(--muted);font-size:14px;cursor:pointer}
+.seg label input{position:absolute;opacity:0;pointer-events:none}
+.seg label:has(input:checked){background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+.seg label:has(input:focus-visible){outline:2px solid var(--brand)}
+.ph-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ph-tools .inp{width:auto}
+.banner.amber{background:var(--amber-soft);color:var(--amber)}
+.tiles-card{display:grid;gap:10px}
+.sec-t.flush{margin:0}
+.pad.head{padding-bottom:6px}
+.trow .sub,.trow .chips{margin-top:6px}
+a.iconbtn{text-decoration:none;color:var(--ink)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.trow .n a,.who .n a{color:inherit;text-decoration:none}
+.scanrow{display:flex;gap:8px}
+.job .who-n{font-weight:700}
+.plate.big.job-plate{font-size:18px}
+.drv-back{align-self:flex-start}
+.ckhead .name{font-size:20px;font-weight:800}
+.sig-wrap .field{margin-bottom:6px}
+.sig-wrap .btn{margin-top:6px}
+.empty{padding:16px;color:var(--muted);font-size:14px}
