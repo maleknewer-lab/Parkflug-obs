@@ -6,11 +6,11 @@ import { loadAccountById } from "@/lib/payments/account";
 import { formatBerlin } from "@/lib/pricing";
 import { formatEuro } from "@/lib/rates/form";
 import { retrievePaymentIntent } from "@/lib/stripe/client";
+import { hitClient, TOO_MANY } from "@/lib/security/rate-limit";
 import { LegalFooter } from "@/app/book/_components/legal-footer";
 import { PaymentForm } from "./payment-form";
 
-// Online payment for a booking that waits for it. Reached with the booking code (rate limiting for such
-// pages comes in PR 4). The page only shows the amount and the Stripe form — no personal data.
+// Online payment for a booking that waits for it. Reached with the booking code (rate-limited per client). The page only shows the amount and the Stripe form — no personal data.
 
 export const metadata: Metadata = { title: "Zahlung" };
 export const dynamic = "force-dynamic";
@@ -19,6 +19,14 @@ export default async function PayPage({ params }: { params: Promise<{ brand: str
   const { brand: slug, code: rawCode } = await params;
   const code = normalizeBookingCode(rawCode);
   if (!isValidBookingCode(code)) notFound();
+
+  if (!(await hitClient("codePage"))) {
+    return (
+      <main className="pub-wrap">
+        <div className="pub-error" role="alert">⚠ {TOO_MANY}</div>
+      </main>
+    );
+  }
 
   const booking = await db.booking.findFirst({
     where: { code, brand: { slug } },

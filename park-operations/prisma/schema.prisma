@@ -569,3 +569,14 @@ model ActivityLog {
   @@index([entity, entityId])
   @@index([bookingId])
 }
+
+// ───────── Rate limiting (public pages reached with the booking code, coupon checks) ─────────
+// One row per (rule, hashed client, time window). The client IP is stored only as a salted hash and
+// rows expire within a day (deleted by the expire-unpaid cron). See lib/security/rate-limit.ts.
+model RateLimit {
+  key       String   @id // "<rule>:<hash>:<window index>"
+  count     Int      @default(0)
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}

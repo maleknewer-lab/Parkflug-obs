@@ -6,6 +6,7 @@ import { keysFor, loadAccountById } from "@/lib/payments/account";
 import { applyPaymentSucceeded } from "@/lib/payments/confirm";
 import { holdExpired } from "@/lib/payments/rules";
 import { db } from "@/lib/db";
+import { purgeExpiredRateLimits } from "@/lib/security/rate-limit";
 import { cancelPaymentIntent, retrievePaymentIntent, StripeApiError } from "@/lib/stripe/client";
 
 export const runtime = "nodejs";
@@ -96,7 +97,9 @@ async function run(req: Request) {
       out.errors++; // never leak details; the next run retries
     }
   }
-  return Response.json(out);
+  // Housekeeping: old rate-limit counters (hashed client addresses) are deleted
+  const purgedRateLimits = await purgeExpiredRateLimits(now).catch(() => -1);
+  return Response.json({ ...out, purgedRateLimits });
 }
 
 export const GET = run;

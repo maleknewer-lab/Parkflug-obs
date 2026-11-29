@@ -96,3 +96,23 @@ export const retrievePaymentIntent = (secretKey: string, id: string) =>
 
 export const cancelPaymentIntent = (secretKey: string, id: string) =>
   stripeRequest<StripeIntent>(secretKey, "POST", `/v1/payment_intents/${encodeURIComponent(id)}/cancel`, {});
+
+export type StripeRefund = { id: string; status: string; amount: number; currency: string };
+
+/** Partial or full refund of a payment intent. The idempotency key makes a retry return the same refund. */
+export const createRefund = (
+  secretKey: string,
+  a: { paymentIntentId: string; amountCents: number; bookingCode: string; idempotencyKey: string },
+) =>
+  stripeRequest<StripeRefund>(
+    secretKey,
+    "POST",
+    "/v1/refunds",
+    {
+      payment_intent: a.paymentIntentId,
+      amount: a.amountCents,
+      reason: "requested_by_customer",
+      metadata: { bookingCode: a.bookingCode },
+    },
+    a.idempotencyKey,
+  );

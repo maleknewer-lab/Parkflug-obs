@@ -17,6 +17,7 @@ import { parseBookingForm } from "@/lib/booking/form";
 import { breakdownJson, computeBookingPrice, recomputeStoredBooking } from "@/lib/booking/server";
 import { manualPriceOf } from "@/lib/booking/values";
 import { db } from "@/lib/db";
+import { refundOnline, releasePendingPayments } from "@/lib/payments/refund";
 import { priceDifference } from "@/lib/pricing";
 import { formatEuro } from "@/lib/rates/form";
 
@@ -344,12 +345,26 @@ export async function cancelBookingAction(fd: FormData) {
     free,
   });
 
-  // A refunded booking no longer counts as paid (revenue reports use the paid flag)
-  const paid = free && outcome.refundCents > 0 ? false : booking.paid;
-  await db.booking.update({
-    where: { id },
-    data: { status: "cancelled", cancelledAt: now, cancelFree: free, paid },
+  // Claim the cancellation atomically: a double click cannot cancel (and refund) twice
+  const claimed = await db.booking.updateMany({
+    where: { id, status: { not: "cancelled" } },
+    data: { status: "cancelled", cancelledAt: now, cancelFree: free },
   });
+  if (claimed.count === 0) back(path, "error", "Buchung ist bereits storniert");
+  if (booking.status === "unconfirmed" && booking.paymentMethod === "ONLINE") await releasePendingPayments(id);
+
+  // Online payments go back automatically through the Stripe account that took them
+  const online = booking.paymentMethod === "ONLINE" && outcome.refundCents > 0;
+  const refund = online
+    ? await refundOnline(id, outcome.refundCents, me.id)
+    : { refundedCents: 0, failedCents: 0, restCents: 0 };
+  const manualCents = refund.failedCents + refund.restCents;
+
+  // A refunded booking no longer counts as paid (revenue reports use the paid flag). If Stripe failed,
+  // it stays "paid" so the open refund is visible until staff have done it by hand.
+  const paid = free && outcome.refundCents > 0 && manualCents === 0 ? false : booking.paid;
+  if (paid !== booking.paid) await db.booking.update({ where: { id }, data: { paid } });
+
   await log(me.id, id, "cancel", {
     status: { from: booking.status, to: "cancelled" },
     cancelFree: { from: null, to: free },
@@ -360,11 +375,16 @@ export async function cancelBookingAction(fd: FormData) {
     ...(reason ? { reason: { from: null, to: reason } } : {}),
   });
 
-  const online = booking.paymentMethod === "ONLINE" && outcome.refundCents > 0;
+  const refundNote = !online
+    ? ""
+    : manualCents === 0
+      ? " – über Stripe automatisch erstattet"
+      : ` – ACHTUNG: ${formatEuro(manualCents)} € konnten nicht automatisch erstattet werden, bitte manuell in Stripe erstatten`;
   const message = free
     ? outcome.refundCents > 0
-      ? `Storniert (kostenlos). Rückzahlung: ${formatEuro(outcome.refundCents)} €${online ? " – Stripe-Erstattung bitte manuell veranlassen (automatisch ab Phase 3)" : ""}`
+      ? `Storniert (kostenlos). Rückzahlung: ${formatEuro(outcome.refundCents)} €${refundNote}`
       : "Storniert (kostenlos)"
     : `Storniert nach Frist – keine Erstattung${outcome.owedCents > 0 ? `, offen: ${formatEuro(outcome.owedCents)} €` : ""}`;
+  if (manualCents > 0) back(path, "error", message);
   back(path, "saved", message);
 }

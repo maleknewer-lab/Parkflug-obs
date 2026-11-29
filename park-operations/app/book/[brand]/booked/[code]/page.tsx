@@ -4,12 +4,13 @@ import { isValidBookingCode, normalizeBookingCode } from "@/lib/booking/code";
 import { db } from "@/lib/db";
 import { formatBerlin } from "@/lib/pricing";
 import { formatEuro } from "@/lib/rates/form";
+import { hitClient, TOO_MANY } from "@/lib/security/rate-limit";
 import { LegalFooter } from "@/app/book/_components/legal-footer";
 import { AutoRefresh } from "./auto-refresh";
 
 // Confirmation page. It is reached with the booking code, so it shows NO personal data
 // (no name, e-mail, phone or plate) — only what the customer needs to see right after booking.
-// Rate limiting for pages that open with the code alone comes in PR 4.
+// Rate-limited per client (lib/security/rate-limit.ts).
 
 export const metadata: Metadata = { title: "Buchung bestätigt" };
 export const dynamic = "force-dynamic";
@@ -18,6 +19,14 @@ export default async function BookedPage({ params }: { params: Promise<{ brand: 
   const { brand: slug, code: rawCode } = await params;
   const code = normalizeBookingCode(rawCode);
   if (!isValidBookingCode(code)) notFound();
+
+  if (!(await hitClient("codePage"))) {
+    return (
+      <main className="pub-wrap">
+        <div className="pub-error" role="alert">⚠ {TOO_MANY}</div>
+      </main>
+    );
+  }
 
   let booking;
   try {
@@ -90,8 +99,15 @@ export default async function BookedPage({ params }: { params: Promise<{ brand: 
           {online && booking.paid && <span>Zahlung: online bezahlt</span>}
         </div>
         <p className="pub-muted" style={{ margin: 0 }}>
-          {waitingForPayment ? "Ihr Code wird mit der bestätigten Zahlung gültig." : "Bitte notieren Sie den Code – Sie brauchen ihn bei der Anreise."}
+          {waitingForPayment
+            ? "Ihr Code wird mit der bestätigten Zahlung gültig."
+            : "Bitte notieren Sie den Code oder speichern Sie diese Seite – Sie brauchen den Code bei der Anreise und zum Verwalten oder Stornieren Ihrer Buchung."}
         </p>
+        {!waitingForPayment && booking.status !== "cancelled" && (
+          <div className="pub-actions">
+            <a className="pub-btn" href={`/book/${slug}/manage/${booking.code}`}>Buchung verwalten / stornieren</a>
+          </div>
+        )}
       </section>
 
       <LegalFooter brand={booking.brand} />
