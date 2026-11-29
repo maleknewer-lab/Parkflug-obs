@@ -1,5 +1,4 @@
-// Run: npx tsx --test tests/consent-status.test.ts
-import { describe, it } from "node:test";
+import { describe, it } from "vitest";
 import assert from "node:assert/strict";
 import { readConsent, shouldStoreSmsOptIn, TERMS_VERSION } from "../lib/booking/consent";
 import { onlineStatus } from "../lib/payments/status";

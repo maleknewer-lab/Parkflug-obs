@@ -1,5 +1,4 @@
-// Run with: npx tsx --test tests/booking-quote.test.ts  (node:test; adapt the import lines if the project uses Vitest)
-import { describe, it } from "node:test";
+import { describe, it } from "vitest";
 import assert from "node:assert/strict";
 import { parseQuoteParams } from "../lib/booking/quote";
 import { checkLeadTime } from "../lib/booking/rules";

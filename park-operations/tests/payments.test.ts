@@ -1,5 +1,4 @@
-// Run: npx tsx --test tests/payments.test.ts   (node:test; adapt the imports if the project uses Vitest)
-import { describe, it } from "node:test";
+import { describe, it } from "vitest";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { envNamesFor, isValidEnvKey, keyStatus, readStripeKeys } from "../lib/stripe/env";

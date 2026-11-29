@@ -6,14 +6,18 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: park-operations
     env:
       DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
       AUTH_SECRET: ci-only-not-a-secret
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
-      - run: npm ci
+        with: { node-version: 22 }
+      # No package-lock.json in the repo yet, so `npm install` instead of `npm ci`.
+      - run: npm install --no-audit --no-fund
       - run: npx prisma generate
       - run: npx prisma validate
       - run: npm run lint

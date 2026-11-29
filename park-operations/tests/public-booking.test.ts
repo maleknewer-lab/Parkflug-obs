@@ -1,5 +1,4 @@
-// Run with: npx tsx --test tests/public-booking.test.ts  (node:test; adapt imports if the project uses Vitest)
-import { describe, it } from "node:test";
+import { describe, it } from "vitest";
 import assert from "node:assert/strict";
 import { parsePublicBookingForm } from "../lib/booking/public-form";
 import { parseOptionalHttpsUrl } from "../lib/booking/legal-links";
