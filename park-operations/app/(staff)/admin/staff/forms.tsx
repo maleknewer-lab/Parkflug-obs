@@ -8,10 +8,10 @@ function Result({ s }: { s: StaffState }) {
     <>
       <div className="err" role="alert">{s.error}</div>
       {s.ok && (
-        <div className="card pad" style={{ display: "grid", gap: 4 }}>
+        <div className="card pad grid tight">
           <b>{s.ok}</b>
           <span>E-Mail: <code>{s.email}</code></span>
-          <span>Passwort: <code style={{ fontSize: 16 }}>{s.password}</code></span>
+          <span>Passwort: <code className="pw">{s.password}</code></span>
         </div>
       )}
     </>
@@ -21,8 +21,7 @@ function Result({ s }: { s: StaffState }) {
 export function CreateStaffForm() {
   const [state, action, pending] = useActionState<StaffState, FormData>(createStaffAction, {});
   return (
-    <form action={action} className="card pad" style={{ display: "grid", gap: 10 }}>
-      <b>Neuen Mitarbeiter anlegen</b>
+    <form action={action} className="grid">
       <label className="field">Name<input className="inp" name="name" required /></label>
       <label className="field">E-Mail<input className="inp" name="email" type="email" autoComplete="off" required /></label>
       <label className="field">Rolle
@@ -44,7 +43,7 @@ export function CreateStaffForm() {
 export function ResetPasswordForm({ id }: { id: string }) {
   const [state, action, pending] = useActionState<StaffState, FormData>(resetPasswordAction, {});
   return (
-    <form action={action} style={{ display: "grid", gap: 6 }}>
+    <form action={action} className="grid tight">
       <input type="hidden" name="id" value={id} />
       <input className="inp" name="password" type="text" autoComplete="off" placeholder="Neues Passwort (leer = automatisch)" />
       <button className="btn" type="submit" disabled={pending}>Passwort zurücksetzen</button>

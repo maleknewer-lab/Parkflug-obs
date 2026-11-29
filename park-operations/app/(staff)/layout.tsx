@@ -1,5 +1,5 @@
 import { AppShell } from "@/components/app-shell";
-import { logoutAction } from "@/app/actions/auth";
+import { logoutAction, switchUserAction } from "@/app/actions/auth";
 import { navFor } from "@/lib/permissions";
 import { ROLE_LABEL } from "@/lib/roles";
 import { requireUser } from "@/lib/session";
@@ -9,7 +9,7 @@ import { requireUser } from "@/lib/session";
 export default async function StaffLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   return (
-    <AppShell user={{ name: user.name, roleLabel: ROLE_LABEL[user.role] }} nav={navFor(user.role)} logout={logoutAction}>
+    <AppShell user={{ name: user.name, roleLabel: ROLE_LABEL[user.role] }} nav={navFor(user.role)} logout={logoutAction} switchUser={switchUserAction}>
       {children}
     </AppShell>
   );

@@ -26,3 +26,8 @@ export async function logoutAction() {
   if (session?.user?.id) await endShift(session.user.id);
   await signOut({ redirectTo: "/login" });
 }
+
+/** "Benutzer wechseln": signs out but keeps the shift running (another employee uses the device). */
+export async function switchUserAction() {
+  await signOut({ redirectTo: "/login" });
+}

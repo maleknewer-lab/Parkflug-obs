@@ -1,6 +1,7 @@
 // Pieces shared by the transfer list (/admin/transfers) and the driver app (/driver): phone button,
 // flight chip, persons/seats text, payment text. Markup and class names follow the approved screens
 // docs/ui-html/transfers.html and fahrer.html (styles/app.css).
+import Link from "next/link";
 import { formatEuro } from "@/lib/rates/form";
 import { openAmountCents, type TransferRow } from "@/lib/transfers";
 import type { TransferBooking } from "@/lib/transfers/server";
@@ -67,6 +68,7 @@ export function FlightChip({ row }: { row: TransferRow<TransferBooking> }) {
   );
 }
 
+const SERVICE = { SHUTTLE: "Shuttle", VALET: "Valet" } as const;
 const PAY_LABEL = { CASH: "Bar", EC: "EC-Karte", ONLINE: "Online", PARTNER: "Partner" } as const;
 
 export function openOf(b: TransferBooking) {
@@ -109,3 +111,58 @@ export const timeOf = (d: Date) =>
 
 export const dayLabel = (d: Date) =>
   new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(d);
+
+/** One row of the transfer list (also used for "Als Nächstes" on the dashboard). */
+export function TransferRowView({ r, office }: { r: TransferRow<TransferBooking>; office: boolean }) {
+    const b = r.booking;
+    const name = `${b.customer.firstName} ${b.customer.lastName}`;
+    return (
+      <div className={`trow${r.done ? " done" : r.late ? " late" : ""}`}>
+        <div>
+          <span className={`dirdot ${r.dir}`}>{r.dir === "in" ? "↗" : "↘"}</span>
+          <div className="time">
+            {timeOf(r.at)}
+            <small>{r.overdue ? "überfällig" : r.dir === "in" ? "Ankunft" : "Abholung"}</small>
+          </div>
+        </div>
+        <div className="who">
+          <span className="n">{office ? <Link href={`/admin/bookings/${b.id}`}>{name}</Link> : name}</span>
+          <Tel phone={b.customer.phone} />
+        </div>
+        <div className="c3">
+          <span className="plate">{b.plate}</span>
+          <div className="meta sub">
+            {personsText(b)} · {SERVICE[b.service]}
+            {b.space ? ` · Platz ${b.space.label}` : ""}
+          </div>
+          {(b.seatBaby || b.seatKind || b.seatBoost) > 0 && (
+            <div className="chips">
+              <SeatChips b={b} />
+            </div>
+          )}
+        </div>
+        <div className="c4">
+          <FlightChip row={r} />
+          <div className="sub">
+            <PriceMeta b={b} />
+          </div>
+        </div>
+        <div className="act">
+          {r.dir === "in" ? (
+            r.done ? (
+              <span className="chip ok"><i></i>Eingecheckt</span>
+            ) : (
+              <Link className="btn sm go" href={`/driver/${b.code}`}>Check-in</Link>
+            )
+          ) : r.done ? (
+            <span className="chip ok"><i></i>Ausgecheckt</span>
+          ) : b.transferStatus === "expected" ? (
+            <span className="chip bad">Nicht angekommen</span>
+          ) : (
+            <Link className="btn sm stop" href={`/driver/${b.code}`}>Check-out</Link>
+          )}
+        </div>
+        <Notes b={b} />
+      </div>
+    );
+  }

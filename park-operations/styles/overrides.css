@@ -38,3 +38,19 @@ a.iconbtn{text-decoration:none;color:var(--ink)}
 .kgrid.align-end{align-items:end}
 .big-num{font-size:20px}
 .tbl td.num{white-space:nowrap}
+.menu-act{margin-top:12px}.menu-act .btn{width:100%}
+.kpi .kpi-of{font-size:16px}
+.kpi .v.v-red{color:var(--red)}
+.bleed{margin:0 -18px -18px}
+.grid.tight{gap:10px}
+.note-who{margin-bottom:4px}
+.note-who .n{font-weight:700;color:var(--ink);text-decoration:none}
+.note-who+.note+.note{margin-top:4px}
+.pw{font-size:16px}
+.who-row{display:flex;gap:10px;align-items:center}
+.row-off{opacity:.55}
+.inline-form{display:flex;gap:6px;align-items:center}
+.inp.sm{width:auto;padding:6px 10px}
+.details-body{display:grid;gap:10px;padding-top:12px}
+details>summary.btn{list-style:none;cursor:pointer;width:max-content}
+details>summary.btn::-webkit-details-marker{display:none}
