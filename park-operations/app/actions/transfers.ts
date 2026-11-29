@@ -40,7 +40,7 @@ async function load(fd: FormData) {
   const booking = await db.booking.findUnique({
     where: { id },
     include: {
-      brand: { select: { overstayFeeGarageCents: true, overstayFeeOutdoorCents: true } },
+      brand: { select: { overstayFeeGarageCents: true, overstayFeeOutdoorCents: true, companyId: true } },
       rate: { select: { lotType: true, locationId: true } },
       payments: { where: { status: { in: ["PAID", "REFUNDED"] } }, select: { amountCents: true, refundedCents: true } },
     },
@@ -62,12 +62,19 @@ const log = (tx: Prisma.TransactionClient, userId: string, bookingId: string, ac
   });
 
 /** Payment taken on site: a Payment row (who, how) + a cash-register entry for the Tageskasse. */
-async function collect(tx: Prisma.TransactionClient, userId: string, bookingId: string, method: CollectMethod, amountCents: number) {
+async function collect(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  bookingId: string,
+  method: CollectMethod,
+  amountCents: number,
+  companyId: string | null, // register of the Tageskasse
+) {
   const now = new Date();
   await tx.payment.create({
     data: { bookingId, method, status: "PAID", amountCents, receivedById: userId, paidAt: now },
   });
-  await tx.cashEntry.create({ data: { kind: "PAYMENT", method, amountCents, bookingId, userId } });
+  await tx.cashEntry.create({ data: { kind: "PAYMENT", method, amountCents, bookingId, userId, companyId } });
 }
 
 // ───────── Check-in ─────────
@@ -110,7 +117,7 @@ export async function checkInAction(fd: FormData) {
     await tx.handoverProtocol.create({
       data: { bookingId: booking.id, mileage, photoUrls: [], signatureUrl: signature, createdById: me.id },
     });
-    if (method && open > 0) await collect(tx, me.id, booking.id, method, open);
+    if (method && open > 0) await collect(tx, me.id, booking.id, method, open, booking.brand.companyId);
     await log(tx, me.id, booking.id, "check_in", {
       transferStatus: { from: booking.transferStatus, to: "arrived_at_lot" },
       ...(space ? { space: { from: null, to: space } } : {}),
@@ -164,7 +171,7 @@ export async function checkOutAction(fd: FormData) {
       },
     });
     if (won.count === 0) return false;
-    if (due > 0 && method) await collect(tx, me.id, booking.id, method, due);
+    if (due > 0 && method) await collect(tx, me.id, booking.id, method, due, booking.brand.companyId);
     await log(tx, me.id, booking.id, "check_out", {
       transferStatus: { from: booking.transferStatus, to: "departed" },
       ...(fee > 0 ? { overstayFeeCents: { from: null, to: fee }, overstayDays: { from: null, to: days }, priceCents: { from: booking.priceCents, to: booking.priceCents + fee } } : {}),
