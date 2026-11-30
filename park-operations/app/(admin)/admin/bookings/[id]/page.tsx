@@ -182,7 +182,9 @@ export default async function BookingPage({
                 </span>
                 <span>
                   <span className={`ui-chip ${chip}`}>{INVOICE_STATUS_LABEL[st]}</span>{" "}
-                  <span className="ui-price">{formatEuro(i.grossCents)} €</span>
+                  <span className="ui-price">{formatEuro(i.grossCents)} €</span>{" "}
+                  <a className="btn soft sm" href={`/api/invoices/${i.id}/pdf`} target="_blank" rel="noopener">Ansehen</a>{" "}
+                  <a className="btn soft sm" href={`/api/invoices/${i.id}/pdf?download=1`}>PDF</a>
                 </span>
               </div>
             );
@@ -207,7 +209,7 @@ export default async function BookingPage({
               </form>
             </details>
           )}
-          <span className="ui-meta">PDF, E-Mail-Versand und die Rechnungsliste folgen mit den nächsten Schritten der Phase 5.</span>
+          <span className="ui-meta">Alle Rechnungen: <Link href="/admin/invoices">Rechnungen</Link>. Versand per E-Mail folgt mit Phase 6.</span>
         </section>
       )}
 

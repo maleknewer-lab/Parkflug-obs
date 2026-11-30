@@ -58,14 +58,20 @@ function overstayFees(b: LoadedBooking): number {
   return sum;
 }
 
-async function nextNumber(tx: Tx, companyId: string, prefix: string, issuedAt: Date) {
+/**
+ * Next number of a company's series. A transaction-scoped advisory lock per company is taken FIRST and the
+ * issue time is read after it, so invoice dates always follow the number order (also at New Year).
+ */
+async function nextNumber(tx: Tx, companyId: string, prefix: string) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"invoice:" + companyId}))`;
+  const issuedAt = new Date();
   const year = invoiceYear(issuedAt);
   const rows = await tx.$queryRaw<{ last: number }[]>`
     INSERT INTO "InvoiceCounter" ("companyId", "year", "last") VALUES (${companyId}, ${year}, 1)
     ON CONFLICT ("companyId", "year") DO UPDATE SET "last" = "InvoiceCounter"."last" + 1
     RETURNING "last"`;
   const seq = Number(rows[0].last);
-  return { year, seq, number: formatInvoiceNumber(prefix, year, seq) };
+  return { year, seq, issuedAt, number: formatInvoiceNumber(prefix, year, seq) };
 }
 
 function companyOf(b: LoadedBooking) {
@@ -77,8 +83,7 @@ function companyOf(b: LoadedBooking) {
 
 async function issueInvoice(tx: Tx, b: LoadedBooking, userId: string | null) {
   const company = companyOf(b);
-  const now = new Date();
-  const { year, seq, number } = await nextNumber(tx, company.id, company.invoicePrefix, now);
+  const { year, seq, number, issuedAt: now } = await nextNumber(tx, company.id, company.invoicePrefix);
   const days = calendarDaysInclusive(b.arrivalAt, b.departureAt);
   const lines = invoiceLines({ breakdown: b.priceBreakdown, priceCents: b.priceCents, overstayFeeCents: overstayFees(b), days });
   const vatRateBp = b.brand.vatRateBp;
@@ -138,9 +143,8 @@ async function issueStorno(tx: Tx, invoiceId: string, userId: string | null, rea
   const orig = await tx.invoice.findUniqueOrThrow({ where: { id: invoiceId }, include: { company: true } });
   if (orig.kind !== "INVOICE") throw new InvoiceError("Eine Stornorechnung kann nicht storniert werden");
   if (!orig.company.invoicePrefix) throw new InvoiceError(INVOICE_ERROR_TEXT.no_prefix);
-  const now = new Date();
   // Same company (and so the same number series) as the original, even if the brand has moved since
-  const { year, seq, number } = await nextNumber(tx, orig.companyId, orig.company.invoicePrefix, now);
+  const { year, seq, number, issuedAt: now } = await nextNumber(tx, orig.companyId, orig.company.invoicePrefix);
   return tx.invoice.create({
     data: {
       number,
