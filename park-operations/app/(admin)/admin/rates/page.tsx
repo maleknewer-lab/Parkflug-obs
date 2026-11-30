@@ -9,7 +9,7 @@ import {
   updateBrandSettingsAction,
 } from "@/app/actions/rates";
 import { db } from "@/lib/db";
-import { formatEuro } from "@/lib/rates/form";
+import { formatEuro, formatVatPercent } from "@/lib/rates/form";
 import { requireRole } from "@/lib/session";
 import { Check, Field, LOT_LABEL, Message, SERVICE_LABEL } from "./ui";
 
@@ -121,6 +121,7 @@ export default async function RatesPage({
           <Field label="Überziehung Parkhaus (€/Tag)" name="overstayFeeGarage" defaultValue={formatEuro(b.overstayFeeGarageCents)} />
           <Field label="Überziehung Außenparkplatz (€/Tag)" name="overstayFeeOutdoor" defaultValue={formatEuro(b.overstayFeeOutdoorCents)} />
           <Field label="Stammkunden-Rabatt (%)" name="returningDiscountPct" defaultValue={b.returningDiscountPct} />
+          <Field label="MwSt.-Satz (%)" name="vatRate" defaultValue={formatVatPercent(b.vatRateBp)} hint="für neue Rechnungen; 19 % bis der Steuerberater antwortet" />
         </div>
         <div><button className="btn" type="submit">Speichern</button></div>
       </form>

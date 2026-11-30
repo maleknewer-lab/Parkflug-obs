@@ -14,6 +14,7 @@
 .ui-inp { width: 100%; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 11px 13px; border-radius: 12px; border: 1px solid var(--line, #dfe3e8);
   background: var(--surface, #f8f9fa); color: var(--ink, #1f2733); font: inherit; font-weight: 500; }
 .ui-inp:focus { outline: none; border-color: var(--brand, #2f4a7d); box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand, #2f4a7d) 18%, transparent); }
+textarea.ui-inp { min-height: 88px; resize: vertical; line-height: 1.45; }
 .ui-mono { font-family: var(--font-geist-mono, ui-monospace, monospace); }
 .ui-check { display: flex; gap: 10px; align-items: center; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line, #dfe3e8);
   border-radius: 12px; background: var(--surface, #f8f9fa); font-size: 14px; font-weight: 500; color: var(--ink, #1f2733); }
@@ -90,3 +91,10 @@
 .ui-kv > span:last-child { text-align: right; }
 .ui-hist { border-top: 1px solid var(--line, #dfe3e8); padding-top: 8px; font-size: 14px; }
 .ui-btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+/* Horizontal bars (Auswertung: revenue by method / source / brand), as in docs/ui-html/auswertung.html */
+.ui-bar-row { display: grid; gap: 5px; }
+.ui-bar-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 14px; }
+.ui-bar-track { height: 10px; border-radius: 99px; background: var(--surface-2, #f1f3f6); overflow: hidden; }
+.ui-bar-fill { height: 100%; border-radius: 99px; background: var(--brand, #2f4a7d); }
+.ui-bar-btns { display: flex; gap: 10px; align-self: end; }
+.ui-bar > .ui-field { min-width: 150px; }

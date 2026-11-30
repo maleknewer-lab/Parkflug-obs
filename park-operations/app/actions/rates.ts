@@ -18,6 +18,7 @@ import {
   parseOptionalInt,
   parsePriceTable,
   parseTriBool,
+  parseVatPercent,
 } from "@/lib/rates/form";
 import { requireRole } from "@/lib/session";
 
@@ -64,6 +65,7 @@ const BRAND_LABELS = {
   overstayFeeGarageCents: "Überziehung Parkhaus",
   overstayFeeOutdoorCents: "Überziehung Außenparkplatz",
   returningDiscountPct: "Stammkunden-Rabatt",
+  vatRateBp: "MwSt.-Satz",
 } as const;
 
 export async function updateBrandSettingsAction(fd: FormData) {
@@ -82,6 +84,7 @@ export async function updateBrandSettingsAction(fd: FormData) {
     overstayFeeGarageCents: parseEuro(text(fd, "overstayFeeGarage")),
     overstayFeeOutdoorCents: parseEuro(text(fd, "overstayFeeOutdoor")),
     returningDiscountPct: parseIntIn(text(fd, "returningDiscountPct"), 0, 100),
+    vatRateBp: parseVatPercent(text(fd, "vatRate")),
   };
   const invalid = (Object.keys(parsed) as (keyof typeof parsed)[]).find((k) => parsed[k] === null);
   if (invalid) back(listFor(fd), "error", `${brand.name}: ungültiger Wert bei „${BRAND_LABELS[invalid]}“`);

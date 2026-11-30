@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { applyPriceAction, cancelBookingAction, updateBookingAction } from "@/app/actions/bookings";
+import { createInvoiceAction, stornoInvoiceAction } from "@/app/actions/invoices";
 import { cancellationPolicy } from "@/lib/booking";
 import { allowedBrandIds, brandAllowed, requireOffice } from "@/lib/booking/auth";
 import { recomputeStoredBooking } from "@/lib/booking/server";
 import { bookingFormValues, manualPriceOf } from "@/lib/booking/values";
 import { db } from "@/lib/db";
+import { activeInvoice, INVOICE_STATUS_LABEL, invoiceStatus, manualCreateError } from "@/lib/invoices";
 import { formatBerlin, priceDifference } from "@/lib/pricing";
 import { formatEuro } from "@/lib/rates/form";
 import { Check, Field, Message } from "../../rates/ui";
@@ -48,6 +50,20 @@ export default async function BookingPage({
     },
   });
   if (!b || !brandAllowed(await allowedBrandIds(me.id), b.brandId)) notFound();
+
+  // Invoices: admin only (like the Rechnungen menu)
+  const isAdmin = me.role === "admin";
+  const invoices = isAdmin
+    ? (
+        await db.invoice.findMany({
+          where: { bookingId: b.id },
+          orderBy: { issuedAt: "asc" },
+          include: { storno: { select: { id: true } }, originalInvoice: { select: { number: true } } },
+        })
+      ).map((i) => ({ ...i, hasStorno: i.storno !== null }))
+    : [];
+  const currentInvoice = activeInvoice(invoices);
+  const invoiceBlocked = manualCreateError(b, invoices);
 
   const cancelled = b.status === "cancelled";
   const bd = b.priceBreakdown as unknown as Breakdown;
@@ -149,6 +165,53 @@ export default async function BookingPage({
           {b.coupon ? ` · Gutschein ${b.coupon.code}` : ""}
         </span>
       </section>
+
+      {isAdmin && (
+        <section className="card pad ui-stack" style={{ gap: 8 }}>
+          <div className="ui-sec-t">Rechnung</div>
+          {invoices.length === 0 && <span className="ui-meta">Noch keine Rechnung. Sie wird automatisch erstellt, sobald die Buchung bezahlt ist, spätestens beim Check-out.</span>}
+          {invoices.map((i) => {
+            const st = invoiceStatus(i);
+            const chip = st === "paid" ? "ok" : st === "open" ? "amber" : "warn";
+            return (
+              <div key={i.id} className="ui-kv">
+                <span>
+                  <b>{i.number}</b> · {formatBerlin(i.issuedAt)}
+                  {i.originalInvoice ? ` · zu ${i.originalInvoice.number}` : ""}
+                  {i.reason ? ` · ${i.reason}` : ""}
+                </span>
+                <span>
+                  <span className={`ui-chip ${chip}`}>{INVOICE_STATUS_LABEL[st]}</span>{" "}
+                  <span className="ui-price">{formatEuro(i.grossCents)} €</span>{" "}
+                  <a className="btn soft sm" href={`/api/invoices/${i.id}/pdf`} target="_blank" rel="noopener">Ansehen</a>{" "}
+                  <a className="btn soft sm" href={`/api/invoices/${i.id}/pdf?download=1`}>PDF</a>
+                </span>
+              </div>
+            );
+          })}
+          {!invoiceBlocked && (
+            <form action={createInvoiceAction}>
+              <input type="hidden" name="id" value={b.id} />
+              <button className="btn" type="submit">Rechnung jetzt erstellen</button>
+            </form>
+          )}
+          {currentInvoice && (
+            <details className="ui-details">
+              <summary>Rechnung {currentInvoice.number} stornieren</summary>
+              <form action={stornoInvoiceAction} className="ui-stack" style={{ paddingTop: 12 }}>
+                <input type="hidden" name="invoiceId" value={currentInvoice.id} />
+                <span className="ui-meta">
+                  Rechnungen werden nie gelöscht: es entsteht eine Stornorechnung mit eigener Nummer. Danach kann eine neue
+                  Rechnung erstellt werden (z. B. nach einer Adressänderung).
+                </span>
+                <Field text label="Grund" name="reason" required />
+                <div><button className="btn" type="submit">Stornorechnung erstellen</button></div>
+              </form>
+            </details>
+          )}
+          <span className="ui-meta">Alle Rechnungen: <Link href="/admin/invoices">Rechnungen</Link>. Versand per E-Mail folgt mit Phase 6.</span>
+        </section>
+      )}
 
       {!cancelled && (
         <section className="card pad ui-stack" style={{ gap: 8 }}>

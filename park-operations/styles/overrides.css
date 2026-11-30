@@ -54,3 +54,8 @@ a.iconbtn{text-decoration:none;color:var(--ink)}
 .details-body{display:grid;gap:10px;padding-top:12px}
 details>summary.btn{list-style:none;cursor:pointer;width:max-content}
 details>summary.btn::-webkit-details-marker{display:none}
+/* Revenue chart: values as a table (accessibility) */
+.trade-tbl{margin-top:8px;font-size:13px}
+.trade-tbl>summary{cursor:pointer;color:var(--muted);font-weight:600}
+.trade-tbl[open]>summary{margin-bottom:6px}
+.trade-tbl .tbl td,.trade-tbl .tbl th{padding:6px 10px}

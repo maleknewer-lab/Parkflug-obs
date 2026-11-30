@@ -10,6 +10,7 @@ import { redirect } from "next/navigation";
 import { isValidBookingCode, normalizeBookingCode } from "@/lib/booking/code";
 import { CUSTOMER_CANCEL_TEXT, customerCancelDecision, sameEmail } from "@/lib/booking/customer-cancel";
 import { db } from "@/lib/db";
+import { syncBookingInvoice } from "@/lib/invoices/server";
 import { refundOnline } from "@/lib/payments/refund";
 import { totalRefundable } from "@/lib/payments/refund-rules";
 import { hit, hitClient, TOO_MANY } from "@/lib/security/rate-limit";
@@ -77,6 +78,8 @@ async function cancelInner(fd: FormData): Promise<ManageState> {
       } as unknown as Prisma.InputJsonObject,
     },
   });
+  // Free cancellation: an existing invoice gets its Stornorechnung
+  await syncBookingInvoice(booking.id, null, { onlyStorno: true });
 
   redirect(`/book/${slug}/manage/${code}?cancelled=${manualCents > 0 ? "manual" : "1"}`);
 }

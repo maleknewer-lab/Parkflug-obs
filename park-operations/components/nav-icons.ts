@@ -11,6 +11,7 @@ export const NAV_ICONS: Record<string, string> = {
   "rechnungen": "<path d=\"M6 2h9l5 5v15H6z\"></path><path d=\"M14 2v6h6M9 13h6M9 17h6\"></path>",
   "auswertung": "<path d=\"M4 20V10M10 20V4M16 20v-7M22 20H2\"></path>",
   "tarife": "<path d=\"M20.6 13.4 12 22l-9-9V3h10l7.6 7.6a2 2 0 0 1 0 2.8z\"></path><circle cx=\"7.5\" cy=\"7.5\" r=\"1.5\"></circle>",
+  "firmen": "<path d=\"M3 21h18M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M15 9h4a2 2 0 0 1 2 2v10\"></path><path d=\"M9 7h2M9 11h2M9 15h2\"></path>",
   "mitarbeiter": "<circle cx=\"12\" cy=\"8\" r=\"4\"></circle><path d=\"M4 21a8 8 0 0 1 16 0\"></path><path d=\"M19 3l2 2-2 2\"></path>",
   "buchen": "<path d=\"M12 5v14M5 12h14\"></path>"
 };

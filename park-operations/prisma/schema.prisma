@@ -95,12 +95,19 @@ model Company {
   bankName String?
   iban     String?
   bic      String?
+  email    String? // shown on invoices
+  phone    String? // shown on invoices
+  invoiceFooter String? // free text at the bottom of every invoice (e.g. Handelsregister, Geschäftsführer)
+  // Short code in front of the invoice number: PG → PG-2026-000001. Unique, locked once invoices exist.
+  invoicePrefix String? @unique
   active  Boolean @default(true)
   createdAt DateTime @default(now())
 
   brands       Brand[]
   cashEntries  CashEntry[]
   cashClosings CashClosing[]
+  invoices     Invoice[]
+  invoiceCounters InvoiceCounter[]
 }
 
 // ───────── Payment accounts ─────────
@@ -452,31 +459,55 @@ model HandoverProtocol {
   emailedAt DateTime?
 }
 
-// ───────── Invoices (GoBD) — logic comes in Phase 5 ─────────
+// ───────── Invoices (GoBD) — Phase 5 ─────────
+// Numbering is gap-free PER COMPANY and year: <prefix>-<year>-<seq 6 digits>. The counter row is
+// incremented in the same transaction as the invoice insert, so a failed insert leaves no gap.
+// Invoices are never deleted or edited (only sentAt/paidAt change); a correction is a STORNO invoice
+// (negative amounts, own number, reference to the original) and then a new invoice.
+// seller / buyer / service are snapshots taken when the invoice is issued.
 model Invoice {
   id      String @id @default(cuid())
-  number  String @unique // 2026-000001, sequential, never deleted
+  number  String @unique // PG-2026-000001
   kind    InvoiceKind @default(INVOICE)
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id])
+  year    Int
+  seq     Int
   brandId String
   brand   Brand  @relation(fields: [brandId], references: [id])
   bookingId String
   booking   Booking @relation(fields: [bookingId], references: [id])
-  originalInvoiceId String? // set on STORNO
+  originalInvoiceId String? @unique // set on STORNO; at most one storno per invoice
   originalInvoice   Invoice?  @relation("Storno", fields: [originalInvoiceId], references: [id])
-  stornos           Invoice[] @relation("Storno")
+  storno            Invoice?  @relation("Storno")
+  vatRateBp  Int // basis points, e.g. 1900 = 19 %
   netCents   Int
   vatCents   Int
   grossCents Int // negative on STORNO
-  lines      Json
+  lines      Json // [{ label, quantity, unitCents, totalCents }] gross amounts
+  seller     Json // company + brand name at issue time
+  buyer      Json // customer / billing data at issue time
+  service    Json // booking code, plate, period, rate
+  reason     String? // why a storno was made
+  createdById String?
+  createdBy   User?   @relation(fields: [createdById], references: [id])
   issuedAt   DateTime @default(now())
   sentAt     DateTime?
   paidAt     DateTime?
   pdfPath    String?
+
+  @@unique([companyId, year, seq])
+  @@index([bookingId])
+  @@index([issuedAt])
 }
 
 model InvoiceCounter {
-  year Int @id
-  last Int @default(0)
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id])
+  year      Int
+  last      Int @default(0)
+
+  @@id([companyId, year])
 }
 
 // ───────── Cash register ─────────
@@ -553,6 +584,7 @@ model User {
   arrivalBookings Booking[] @relation("ArrivalDriver")
   pickupBookings  Booking[] @relation("PickupDriver")
   activity     ActivityLog[]
+  invoices     Invoice[]
 }
 
 model Shift {
