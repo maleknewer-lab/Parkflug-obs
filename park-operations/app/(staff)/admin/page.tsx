@@ -9,10 +9,12 @@ import { requirePath } from "@/lib/session";
 import { berlinDayRange, type TransferRow } from "@/lib/transfers";
 import { loadTransferDay, type TransferBooking } from "@/lib/transfers/server";
 import { openOf, TransferRowView } from "@/components/transfers";
+import { RevenueChart } from "@/components/revenue-chart";
+import { loadRevenueSeries } from "@/lib/reports/server";
 
 // Übersicht (admin + Büro), as in docs/ui-html/uebersicht.html: today's key figures, "Als Nächstes"
 // (open cars, late ones first) and "Hinweise heute". Revenue only for the admin (canSeeRevenue).
-// Revenue chart: Phase 5 · live landings: Phase 6 · occupancy chart: Phase 7.
+// Revenue chart (admin only, PR 5.4) · live landings: Phase 6 · occupancy chart: Phase 7.
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +33,7 @@ export default async function AdminHome() {
     }),
     db.location.findMany({ where: allowed === "all" ? {} : { brandId: { in: allowed } }, select: { capacity: true } }),
   ]);
+  const series = canSeeRevenue(me.role) ? await loadRevenueSeries(berlinDateKey(now), allowed) : null;
   const capacity = locations.reduce((s, l) => s + l.capacity, 0);
   const revenue = arrivals.reduce((s, r) => s + r.booking.priceCents, 0);
   const openBookings = new Map([...arrivals, ...pickups].filter((r) => !r.done).map((r) => [r.booking.id, r.booking]));
@@ -64,6 +67,8 @@ export default async function AdminHome() {
         </div>
         <div className="card kpi"><span className="l">Bar offen heute</span><span className={`v num${cashOpen > 0 ? " v-red" : ""}`}>{formatEuro(cashOpen)} €</span><span className="s">vom Fahrer zu kassieren</span></div>
       </div>
+
+      {series && <RevenueChart days={series.days} values={series.values} title="Umsatz (Zahlungseingang)" />}
 
       <div className="cols">
         <div className="card pad">
