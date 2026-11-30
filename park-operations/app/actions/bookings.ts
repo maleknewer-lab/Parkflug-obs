@@ -17,6 +17,7 @@ import { parseBookingForm } from "@/lib/booking/form";
 import { breakdownJson, computeBookingPrice, recomputeStoredBooking } from "@/lib/booking/server";
 import { manualPriceOf } from "@/lib/booking/values";
 import { db } from "@/lib/db";
+import { syncBookingInvoice } from "@/lib/invoices/server";
 import { refundOnline, releasePendingPayments } from "@/lib/payments/refund";
 import { priceDifference } from "@/lib/pricing";
 import { formatEuro } from "@/lib/rates/form";
@@ -374,6 +375,8 @@ export async function cancelBookingAction(fd: FormData) {
     owedCents: { from: null, to: outcome.owedCents },
     ...(reason ? { reason: { from: null, to: reason } } : {}),
   });
+  // Free cancellation: nothing is owed any more → an existing invoice gets its Stornorechnung
+  if (free) await syncBookingInvoice(id, me.id, { onlyStorno: true });
 
   const refundNote = !online
     ? ""

@@ -8,6 +8,19 @@ export function parseEuro(input: string): number | null {
   return Math.round(Number(s.replace(",", ".")) * 100);
 }
 
+/** VAT rate typed in percent ("19", "7", "19,5") → basis points (1900). 0–30 %. */
+export function parseVatPercent(input: string): number | null {
+  const s = input.replace(/%/g, "").trim();
+  if (!/^\d{1,2}([.,]\d{1,2})?$/.test(s)) return null;
+  const bp = Math.round(Number(s.replace(",", ".")) * 100);
+  return bp <= 3000 ? bp : null;
+}
+
+/** 1900 → "19", 1950 → "19,5" (for the input field) */
+export function formatVatPercent(bp: number): string {
+  return String(bp / 100).replace(".", ",");
+}
+
 /** 1250 → "12,50" */
 export function formatEuro(cents: number): string {
   return (cents / 100).toFixed(2).replace(".", ",");

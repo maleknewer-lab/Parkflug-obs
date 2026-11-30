@@ -3,6 +3,7 @@
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import type { StripeIntent } from "@/lib/stripe/client";
+import { syncBookingInvoice } from "@/lib/invoices/server";
 import { planPaymentSucceeded } from "./rules";
 
 export type ApplyResult = "confirmed" | "reconfirmed" | "ignored" | "flagged";
@@ -66,5 +67,7 @@ export async function applyPaymentSucceeded(paymentId: string, intent: StripeInt
     paid: { from: payment.booking.paid, to: true },
     via: { from: null, to: via },
   });
+  // Paid online → invoice at once (GoBD numbering; a failure is logged on the booking, never thrown)
+  await syncBookingInvoice(payment.bookingId, null);
   return plan.reconfirm ? "reconfirmed" : "confirmed";
 }

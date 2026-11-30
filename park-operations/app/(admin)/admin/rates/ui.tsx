@@ -61,6 +61,17 @@ export function Check(props: { label: string; name: string; checked: boolean }) 
   );
 }
 
+/** Multi-line text (addresses, invoice footer). */
+export function TextArea(props: { label: string; name: string; defaultValue?: string | null; hint?: string; rows?: number }) {
+  return (
+    <label className="ui-field">
+      <span>{props.label}</span>
+      <textarea className="ui-inp" name={props.name} defaultValue={props.defaultValue ?? ""} rows={props.rows ?? 3} />
+      {props.hint && <span className="ui-meta">{props.hint}</span>}
+    </label>
+  );
+}
+
 /** null = inherit from brand, true/false = override */
 export function TriSelect(props: { label: string; name: string; value: boolean | null; brandValue: boolean }) {
   const current = props.value === null ? "inherit" : props.value ? "yes" : "no";
