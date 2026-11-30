@@ -68,7 +68,13 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
           <h1>Rechnungen</h1>
           <p>Fortlaufend nummeriert, nie gelöscht – Korrekturen nur per Stornorechnung (auf der Buchungsseite).</p>
         </div>
-        <span className="ui-meta">Monatsexport für den Steuerberater folgt (Phase 5.3)</span>
+        {f.month === "all" ? (
+          <span className="ui-meta">Für den Monatsexport einen Monat wählen</span>
+        ) : (
+          <a className="btn soft" href={`/api/invoices/export?month=${f.month}${f.companyId ? `&company=${encodeURIComponent(f.companyId)}` : ""}`}>
+            Monatsexport für Steuerberater (ZIP)
+          </a>
+        )}
       </div>
 
       <div className="kpis">
