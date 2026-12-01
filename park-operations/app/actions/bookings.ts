@@ -18,6 +18,7 @@ import { breakdownJson, computeBookingPrice, recomputeStoredBooking } from "@/li
 import { manualPriceOf } from "@/lib/booking/values";
 import { db } from "@/lib/db";
 import { syncBookingInvoice } from "@/lib/invoices/server";
+import { sendCancellationEmail } from "@/lib/notifications/server";
 import { refundOnline, releasePendingPayments } from "@/lib/payments/refund";
 import { priceDifference } from "@/lib/pricing";
 import { formatEuro } from "@/lib/rates/form";
@@ -88,6 +89,8 @@ export async function createBookingAction(fd: FormData) {
         plate: d.plate,
         vehicle: d.vehicle,
         oversize: d.oversize,
+        whatsappPhone: d.whatsapp ? d.phone : null,
+        whatsappOptInAt: d.whatsapp && d.phone ? new Date() : null,
         priceCents,
         discountCents: priced.result.discountCents,
         priceBreakdown: breakdownJson(priced.result, d.manualPriceCents),
@@ -163,7 +166,7 @@ async function log(
 
 const BOOKING_FIELDS = [
   "rateId", "status", "arrivalAt", "departureAt", "outboundFlight", "returnFlight",
-  "adults", "kids", "seatBaby", "seatKind", "seatBoost", "plate", "vehicle", "oversize",
+  "adults", "kids", "seatBaby", "seatKind", "seatBoost", "plate", "vehicle", "oversize", "whatsappPhone",
   "paid", "paymentMethod", "couponId", "customerNote", "internalNote",
   "billingCompany", "billingContact", "billingAddress", "billingVatId",
   "source", "externalRef", "commissionCents",
@@ -226,6 +229,8 @@ export async function updateBookingAction(fd: FormData) {
     plate: d.plate,
     vehicle: d.vehicle,
     oversize: d.oversize,
+    whatsappPhone: d.whatsapp ? d.phone : null,
+    whatsappOptInAt: d.whatsapp && d.phone ? (booking.whatsappOptInAt ?? new Date()) : null,
     paid: d.paid,
     paymentMethod: d.paymentMethod,
     couponId: priced.couponId,
@@ -376,7 +381,16 @@ export async function cancelBookingAction(fd: FormData) {
     ...(reason ? { reason: { from: null, to: reason } } : {}),
   });
   // Free cancellation: nothing is owed any more → an existing invoice gets its Stornorechnung
-  if (free) await syncBookingInvoice(id, me.id, { onlyStorno: true });
+  const inv = free ? await syncBookingInvoice(id, me.id, { onlyStorno: true }) : null;
+  // "Kunde per E-Mail informieren" (ticked by default)
+  if (fd.get("notify") === "on") {
+    await sendCancellationEmail(id, {
+      userId: me.id,
+      refundedCents: refund.refundedCents,
+      refundPending: manualCents > 0,
+      stornoNumbers: inv?.numbers ?? [],
+    });
+  }
 
   const refundNote = !online
     ? ""

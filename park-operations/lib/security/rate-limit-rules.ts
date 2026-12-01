@@ -12,6 +12,8 @@ export const RATE_RULES = {
   cancelCode: { limit: 5, windowSec: 3600 }, // cancel attempts, per booking code (wrong e-mail guesses)
   coupon: { limit: 30, windowSec: 600 }, // price checks WITH a coupon code, per client
   checkout: { limit: 20, windowSec: 3600 }, // booking submits, per client
+  staffToken: { limit: 20, windowSec: 3600 },
+  unsubscribe: { limit: 30, windowSec: 600 }, // e-mail unsubscribe page, per client // staff invite / password links (page views + submits), per client
 } as const satisfies Record<string, RateRule>;
 
 export type RateRuleName = keyof typeof RATE_RULES;

@@ -81,6 +81,16 @@ enum CashEntryKind {
 enum MessageChannel {
   EMAIL
   SMS
+  WHATSAPP
+}
+
+// Who may receive messages of a brand (Phase 6). TEST = only the brand's test recipients (used while
+// ParkingPro still sends to the customers), LIVE = every customer (only when the server allows it:
+// env MESSAGES_ALLOW_LIVE=1), OFF = nothing is sent.
+enum MessageMode {
+  OFF
+  TEST
+  LIVE
 }
 
 // ───────── Companies (legal entities) ─────────
@@ -159,6 +169,17 @@ model Brand {
   emailFromAddress String?
   emailReplyTo     String?
   smsSenderName    String?
+  contactPhone     String? // phone number printed in messages (and later the WhatsApp number); falls back to Company.phone
+  messageMode      MessageMode @default(TEST)
+  testRecipients   String? // e-mail addresses / phone numbers that receive messages in TEST mode (comma or line separated)
+  // WhatsApp Cloud API (Phase 6.3): the Meta "phone number ID" (not secret; the token is WHATSAPP_TOKEN)
+  whatsappPhoneNumberId String?
+  whatsappEnabled       Boolean @default(false)
+  whatsappLandingNote   String? // sentence in the "landed" message, e.g. where the driver waits
+  // Thank-you / review e-mail after the pickup (Phase 6.5): link per brand (Trustpilot, Google …)
+  reviewEnabled    Boolean @default(false)
+  reviewUrl        String?
+  reviewDelayHours Int     @default(24)
 
   // Online booking: unpaid online bookings are cancelled after this many minutes (used from PR 2b)
   unpaidHoldMinutes Int @default(30)
@@ -416,6 +437,11 @@ model Booking {
   @@index([brandId, departureAt])
   @@index([plate])
   @@index([status])
+  // WhatsApp booking messages (Phase 6.3): only with the customer's consent for THIS booking and to the
+  // number typed / confirmed with it (not marketing — that is Customer.smsOptInAt)
+  whatsappPhone    String?
+  whatsappOptInAt  DateTime?
+  flights   FlightCheck[]
 }
 
 model BookingExtra {
@@ -550,19 +576,54 @@ model CashClosing {
 }
 
 // ───────── Messages, staff, attendance, audit ─────────
+// Log of every e-mail / WhatsApp / SMS (Phase 6). status: queued | sent | failed | skipped
+// Flight status (Phase 6.4): last answer of the flight-data API per booking and leg ("return" = the
+// flight landing at DUS, which decides the pickup). One row per booking + leg, updated by the cron.
+model FlightCheck {
+  id           String    @id @default(cuid())
+  bookingId    String
+  booking      Booking   @relation(fields: [bookingId], references: [id])
+  leg          String    @default("return")
+  flightNumber String
+  state        String // scheduled | enroute | landed | canceled | diverted | unknown | notfound | error
+  statusText   String?
+  scheduledAt  DateTime?
+  expectedAt   DateTime?
+  actualAt     DateTime?
+  delayMin     Int?
+  origin       String?
+  error        String?
+  checkedAt    DateTime
+  calls        Int       @default(0) // API calls spent on this booking (quota control)
+  landedNotifiedAt DateTime? // landing message sent (Phase 6.3)
+
+  @@unique([bookingId, leg])
+  @@index([checkedAt])
+}
+
 model Message {
   id         String @id @default(cuid())
   channel    MessageChannel
+  kind       String? // booking_confirmation | booking_update | invoice | cancellation | test
   to         String
   subject    String?
   body       String
   status     String @default("queued")
+  error      String? // why it failed or was skipped
+  providerId String? // message id from the SMTP server / provider
+  brandId    String?
   bookingId  String?
   booking    Booking?  @relation(fields: [bookingId], references: [id])
   customerId String?
   customer   Customer? @relation(fields: [customerId], references: [id])
+  invoiceId  String?
+  userId     String? // staff member who sent it by hand (null = automatic)
   sentAt     DateTime?
   createdAt  DateTime @default(now())
+
+  @@index([bookingId])
+  @@index([createdAt])
+  @@index([providerId])
 }
 
 model User {
@@ -585,6 +646,23 @@ model User {
   pickupBookings  Booking[] @relation("PickupDriver")
   activity     ActivityLog[]
   invoices     Invoice[]
+  tokens       UserToken[]
+}
+
+// One-time links for staff (Phase 6.2): "invite" (set the first password) and "reset" (new password).
+// Only the SHA-256 of the token is stored; the link itself exists only in the e-mail.
+model UserToken {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  purpose   String // invite | reset
+  tokenHash String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdById String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
 }
 
 model Shift {

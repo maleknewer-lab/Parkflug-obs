@@ -18,6 +18,7 @@ export type BookingValuesInput = {
   plate: string;
   vehicle: string | null;
   oversize: boolean;
+  whatsappOptInAt?: Date | null;
   extras: { extraId: string; quantity: number }[];
   couponCode: string | null;
   status: string;
@@ -63,6 +64,7 @@ export function bookingFormValues(b: BookingValuesInput): Record<string, string>
     plate: b.plate,
     vehicle: b.vehicle ?? "",
     oversize: b.oversize ? "on" : "",
+    whatsapp: b.whatsappOptInAt ? "on" : "",
     couponCode: b.couponCode ?? "",
     manualPrice: b.manualPriceCents === null ? "" : formatEuro(b.manualPriceCents),
     status: b.status,

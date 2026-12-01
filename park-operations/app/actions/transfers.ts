@@ -12,6 +12,7 @@ import { allowedBrandIds, brandAllowed } from "@/lib/booking/auth";
 import { db } from "@/lib/db";
 import { formatEuro, parseOptionalInt } from "@/lib/rates/form";
 import { syncBookingInvoice } from "@/lib/invoices/server";
+import { sendHandoverProtocol, sendUnsentInvoice } from "@/lib/notifications/server";
 import { requirePath } from "@/lib/session";
 import {
   canCheckIn,
@@ -131,6 +132,8 @@ export async function checkInAction(fd: FormData) {
   if (!ok) back(code, "error", "Dieses Fahrzeug wurde gerade schon eingecheckt");
   // Paid on site at check-in → invoice now (otherwise at check-out)
   if (method && open > 0) await syncBookingInvoice(booking.id, me.id);
+  // Übergabeprotokoll to the customer (never throws; the brand's test mode applies)
+  await sendHandoverProtocol(booking.id, { userId: me.id });
   back(code, "saved", method && open > 0 ? `Eingecheckt · ${formatEuro(open)} € ${method === "CASH" ? "bar" : "per EC"} kassiert` : "Eingecheckt");
 }
 
@@ -185,5 +188,7 @@ export async function checkOutAction(fd: FormData) {
   if (!ok) back(code, "error", "Dieses Fahrzeug wurde gerade schon ausgecheckt");
   // At the latest at check-out every booking gets its invoice (re-issued if a late fee changed the amount)
   await syncBookingInvoice(booking.id, me.id);
+  // The final invoice goes to the customer by e-mail (unless it was sent already; test mode applies)
+  await sendUnsentInvoice(booking.id, me.id);
   back(code, "saved", due > 0 ? `Ausgecheckt · ${formatEuro(due)} € ${method === "CASH" ? "bar" : "per EC"} kassiert` : "Ausgecheckt");
 }

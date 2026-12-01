@@ -140,6 +140,8 @@ textarea.pub-inp { min-height: 88px; resize: vertical; }
 .pub-lines td { padding: 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 .pub-lines td:last-child { text-align: right; white-space: nowrap; }
 .pub-total td { font-weight: 700; font-size: 1.1rem; border-bottom: 0; padding-top: 10px; }
+.pub-qr { width: 180px; height: 180px; padding: 8px; background: #f8f9fa; border-radius: 10px; border: 1px solid var(--line); }
+.pub-qr svg { display: block; width: 100%; height: 100%; }
 .pub-code { font-size: 1.8rem; font-weight: 700; letter-spacing: .08em; font-family: var(--font-geist-mono), ui-monospace, monospace; }
 .pub-foot { text-align: center; padding-top: 8px; }
 .pub-foot a { color: var(--muted); display: inline-block; padding: 12px 10px; font-size: 14px; }

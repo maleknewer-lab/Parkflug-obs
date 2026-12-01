@@ -21,6 +21,8 @@ export async function loadPublicBrand(slug: string) {
       privacyUrl: true,
       minLeadHours: true,
       freeCancelHours: true,
+      whatsappEnabled: true,
+      whatsappPhoneNumberId: true,
       seatsEnabled: true,
       statementDescriptor: true,
       paymentAccount: { select: { id: true, slug: true, name: true, envKey: true, active: true, paypalEnabled: true } },

@@ -4,14 +4,24 @@ import {
   createRateAction,
   savePriceTableAction,
   saveExtraAction,
+  sendTestEmailAction,
+  sendTestWhatsappAction,
+  updateBrandReviewAction,
+  updateBrandWhatsappAction,
   updateBrandLinksAction,
+  updateBrandMessagingAction,
   updateBrandPaymentSenderAction,
   updateBrandSettingsAction,
 } from "@/app/actions/rates";
+import { appBaseUrl } from "@/lib/app-url";
+import { websiteFormSnippet } from "@/lib/booking/website-form";
 import { db } from "@/lib/db";
+import { liveAllowed, MESSAGE_MODE_LABEL, smtpStatus } from "@/lib/notifications/rules";
+import { flightApiReady } from "@/lib/flights/client";
+import { WA_TEMPLATES, waEnvStatus } from "@/lib/whatsapp/rules";
 import { formatEuro, formatVatPercent } from "@/lib/rates/form";
 import { requireRole } from "@/lib/session";
-import { Check, Field, LOT_LABEL, Message, SERVICE_LABEL } from "./ui";
+import { Check, Field, LOT_LABEL, Message, SERVICE_LABEL, TextArea } from "./ui";
 
 // Tarife & Preise (admin only), laid out like the approved prototype:
 // header → brand switch → Personen & Kindersitze / Regeln → one card per rate with its price grid → extras → links, payment.
@@ -65,6 +75,11 @@ export default async function RatesPage({
     Math.max(0, persons - b.personsIncluded) * b.extraPersonPriceCents + (b.seatsEnabled ? b.seatPriceCents : 0);
   const hidden = <input type="hidden" name="returnBrand" value={b.id} />;
   const activeRates = b.rates.filter((r) => r.active).length;
+  const base = await appBaseUrl();
+  const bookUrl = base ? `${base}/book/${b.slug}` : null;
+  const smtp = smtpStatus(process.env);
+  const live = liveAllowed(process.env);
+  const wa = waEnvStatus(process.env);
 
   return (
     <div className="page">
@@ -234,6 +249,18 @@ export default async function RatesPage({
           <Field label="Unbezahlte Online-Buchung stornieren nach (Min.)" name="unpaidHoldMinutes" defaultValue={b.unpaidHoldMinutes} hint="Standard 30" />
         </div>
         <div><button className="btn" type="submit">Speichern</button></div>
+        {bookUrl && (
+          <details className="ui-details">
+            <summary>Buchungsformular für die eigene Website</summary>
+            <div className="ui-stack" style={{ paddingTop: 12 }}>
+              <span className="ui-meta">
+                Buchungsseite: <a href={bookUrl} target="_blank" rel="noopener">{bookUrl}</a>. Diesen Code in WordPress als Block
+                „Individuelles HTML“ einfügen: Besucher wählen die Reisedaten und landen mit diesen Daten auf der Buchungsseite.
+              </span>
+              <textarea className="ui-inp ui-mono" readOnly rows={10} defaultValue={websiteFormSnippet(bookUrl)} aria-label="HTML-Code des Buchungsformulars" />
+            </div>
+          </details>
+        )}
       </form>
 
       {/* Zahlung & Absender */}
@@ -256,12 +283,106 @@ export default async function RatesPage({
           <Field text label="E-Mail: Absenderadresse" name="emailFromAddress" defaultValue={b.emailFromAddress ?? ""} hint="buchung@…" />
           <Field text label="E-Mail: Antwort an" name="emailReplyTo" defaultValue={b.emailReplyTo ?? ""} hint="optional" />
           <Field text label="SMS-Absendername" name="smsSenderName" defaultValue={b.smsSenderName ?? ""} hint="3–11 Zeichen, z. B. ParkFlug" />
+          <Field text label="Telefon in Nachrichten" name="contactPhone" defaultValue={b.contactPhone ?? ""} hint="leer = Telefon der Firma" />
         </div>
         <div className="ui-meta">
-          Zahlungskonten und ihre Schlüssel-Variablen: <Link href="/admin/payment-accounts">Zahlungskonten</Link>
+          Zahlungskonten und ihre Schlüssel-Variablen: <Link href="/admin/payment-accounts">Zahlungskonten</Link>.
+          Absendername leer = Name der Marke; Absenderadresse leer = SMTP_FROM bzw. das SMTP-Postfach; „Antwort an“ leer = E-Mail der Firma.
         </div>
         <div><button className="btn" type="submit">Speichern</button></div>
       </form>
+
+      {/* Nachrichten (Phase 6) */}
+      <section className="card pad ui-stack">
+        <div className="ui-sec-t">Nachrichten</div>
+        <form action={updateBrandMessagingAction} className="ui-stack">
+          <input type="hidden" name="id" value={b.id} />
+          {hidden}
+          <div className="ui-kgrid">
+            <label className="ui-field">
+              <span>Versandmodus</span>
+              <select className="ui-inp" name="messageMode" defaultValue={b.messageMode}>
+                {(["TEST", "LIVE", "OFF"] as const).map((m) => (
+                  <option key={m} value={m}>{MESSAGE_MODE_LABEL[m]}</option>
+                ))}
+              </select>
+              <span className="ui-meta">
+                {live ? "Dieser Server erlaubt Live-Versand." : "Dieser Server erlaubt keinen Live-Versand (MESSAGES_ALLOW_LIVE fehlt): auch „Live“ sendet nur an Testempfänger."}
+              </span>
+            </label>
+            <TextArea label="Testempfänger" name="testRecipients" defaultValue={b.testRecipients} rows={3}
+              hint="E-Mail-Adressen oder Telefonnummern, eine pro Zeile. Im Testmodus gehen Nachrichten nur an diese." />
+          </div>
+          <div><button className="btn" type="submit">Speichern</button></div>
+        </form>
+        <div className="ui-stack" style={{ gap: 4 }}>
+          <span className="ui-meta">E-Mail-Server (Variablen auf dem Server, Werte werden nie angezeigt):</span>
+          {smtp.vars.map((v) => (
+            <div key={v.name} className="ui-kv">
+              <span className="ui-mono">{v.name}{v.required ? "" : " (optional)"}</span>
+              <span>{v.present ? "✅" : v.required ? "❌" : "–"}</span>
+            </div>
+          ))}
+          <span className={`ui-chip ${smtp.ready ? "ok" : "warn"}`} style={{ alignSelf: "flex-start" }}>{smtp.ready ? "E-Mail-Versand bereit" : "E-Mail-Versand nicht eingerichtet"}</span>
+        </div>
+        <form action={sendTestEmailAction} className="ui-stack">
+          <input type="hidden" name="id" value={b.id} />
+          {hidden}
+          <Field text label="Test-E-Mail senden an" name="to" defaultValue="" hint="geht immer raus, auch im Testmodus" />
+          <div><button className="btn soft" type="submit">Test-E-Mail senden</button></div>
+        </form>
+
+        <div className="ui-sec-t">WhatsApp</div>
+        <form action={updateBrandWhatsappAction} className="ui-stack">
+          <input type="hidden" name="id" value={b.id} />
+          {hidden}
+          <Check label="Buchungsnachrichten per WhatsApp senden (nur an Kunden, die im Formular zugestimmt haben)" name="whatsappEnabled" checked={b.whatsappEnabled} />
+          <div className="ui-kgrid">
+            <Field text label="Phone-Number-ID (Meta)" name="whatsappPhoneNumberId" defaultValue={b.whatsappPhoneNumberId ?? ""} hint="Meta → WhatsApp → API-Setup (nicht die Telefonnummer)" />
+            <Field text label="Hinweis nach der Landung" name="whatsappLandingNote" defaultValue={b.whatsappLandingNote ?? ""} hint="z. B. Ihr Fahrer wartet am Terminal-Ausgang. Leer = Standardtext" />
+          </div>
+          <div><button className="btn" type="submit">Speichern</button></div>
+        </form>
+        <div className="ui-stack" style={{ gap: 4 }}>
+          {wa.vars.map((v) => (
+            <div key={v.name} className="ui-kv"><span className="ui-mono">{v.name}</span><span>{v.present ? "✅" : "❌"}</span></div>
+          ))}
+          <div className="ui-kv"><span className="ui-mono">AERODATABOX_API_KEY (Flugstatus)</span><span>{flightApiReady() ? "✅" : "❌"}</span></div>
+          <details className="ui-details">
+            <summary>Vorlagen, die in Meta angelegt werden müssen (Kategorie „Utility“, Sprache Deutsch)</summary>
+            <div className="ui-stack" style={{ paddingTop: 12 }}>
+              {Object.values(WA_TEMPLATES).map((t) => (
+                <div key={t.name} className="ui-stack" style={{ gap: 2 }}>
+                  <b className="ui-mono">{t.name}</b>
+                  <span>{t.text}</span>
+                  <span className="ui-meta">{t.params.map((p, i) => `{{${i + 1}}} = ${p}`).join(" · ")}</span>
+                </div>
+              ))}
+            </div>
+          </details>
+        </div>
+        <div className="ui-sec-t">Danke &amp; Bewertung</div>
+        <form action={updateBrandReviewAction} className="ui-stack">
+          <input type="hidden" name="id" value={b.id} />
+          {hidden}
+          <Check label="Nach der Abholung eine Danke-E-Mail mit Bewertungslink senden" name="reviewEnabled" checked={b.reviewEnabled} />
+          <div className="ui-kgrid">
+            <Field text label="Bewertungslink" name="reviewUrl" defaultValue={b.reviewUrl ?? ""} hint="https://… (Trustpilot, Google-Bewertung …)" />
+            <Field label="Senden nach (Stunden nach dem Check-out)" name="reviewDelayHours" defaultValue={b.reviewDelayHours} hint="1–168, Standard 24" />
+          </div>
+          <span className="ui-meta">
+            Gilt rechtlich als Werbung: geht nur an Website-Buchungen (Hinweis im Formular), nie an Kunden, die widersprochen haben, und enthält immer einen Abmeldelink.
+          </span>
+          <div><button className="btn" type="submit">Speichern</button></div>
+        </form>
+
+        <form action={sendTestWhatsappAction} className="ui-stack">
+          <input type="hidden" name="id" value={b.id} />
+          {hidden}
+          <Field text label="WhatsApp-Test an" name="to" defaultValue="" hint="Meta-Vorlage hello_world; geht immer raus, auch im Testmodus" />
+          <div><button className="btn soft" type="submit">WhatsApp-Test senden</button></div>
+        </form>
+      </section>
     </div>
   );
 }

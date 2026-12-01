@@ -6,7 +6,7 @@ import { berlinDateKey } from "@/lib/pricing/dates";
 import { formatEuro } from "@/lib/rates/form";
 import { requireRole } from "@/lib/session";
 import { berlinDayRange, shiftDay } from "@/lib/transfers/day";
-import { CreateStaffForm, ResetPasswordForm } from "./forms";
+import { CreateStaffForm, PasswordLinkForm, ResetPasswordForm } from "./forms";
 
 // Mitarbeiter & Rechte (admin only), as in docs/ui-html/mitarbeiter.html: who is on duty, who worked
 // today, who did not come, hours; per employee role, today's shift, check-ins/outs, cash today, hours
@@ -62,7 +62,7 @@ export default async function StaffPage() {
         <div className="details-body">
           <div className="sec-t">Neuen Mitarbeiter anlegen</div>
           <CreateStaffForm />
-          <div className="meta">Bis zur E-Mail-Einladung (Phase 6) bekommt der Mitarbeiter das Passwort von Ihnen und ändert es nach der ersten Anmeldung.</div>
+          <div className="meta">Mit „Einladung per E-Mail“ bekommt der Mitarbeiter einen Link (72 Stunden gültig) und legt sein Passwort selbst fest. Kommt keine E-Mail an, wird der Link hier einmal angezeigt.</div>
         </div>
       </details>
 
@@ -108,6 +108,7 @@ export default async function StaffPage() {
                     <details>
                       <summary className="btn soft sm">Zugang</summary>
                       <div className="details-body">
+                        {u.active && <PasswordLinkForm id={u.id} />}
                         <ResetPasswordForm id={u.id} />
                         {u.id !== me.id && (
                           <form action={setActiveAction}>

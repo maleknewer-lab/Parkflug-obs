@@ -1,7 +1,7 @@
 // Cancels online bookings whose payment was not completed within the brand's hold time
 // (Brand.unpaidHoldMinutes, default 30). Called every few minutes by a scheduler with the header
 // `Authorization: Bearer <CRON_SECRET>` (CRON_SECRET lives only in the server environment).
-import { timingSafeEqual } from "node:crypto";
+import { cronAuthorized } from "@/lib/security/cron-auth";
 import { keysFor, loadAccountById } from "@/lib/payments/account";
 import { applyPaymentSucceeded } from "@/lib/payments/confirm";
 import { holdExpired } from "@/lib/payments/rules";
@@ -12,18 +12,8 @@ import { cancelPaymentIntent, retrievePaymentIntent, StripeApiError } from "@/li
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function authorized(req: Request): boolean | "unconfigured" {
-  const secret = process.env.CRON_SECRET;
-  if (!secret || secret.length < 16) return "unconfigured";
-  const given = req.headers.get("authorization") ?? "";
-  const expected = `Bearer ${secret}`;
-  const a = Buffer.from(given);
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
-}
-
 async function run(req: Request) {
-  const auth = authorized(req);
+  const auth = cronAuthorized(req);
   if (auth === "unconfigured") return new Response("CRON_SECRET not configured", { status: 503 });
   if (!auth) return new Response("unauthorized", { status: 401 });
 

@@ -7,6 +7,9 @@ import { formatEuro } from "@/lib/rates/form";
 import { hitClient, TOO_MANY } from "@/lib/security/rate-limit";
 import { LegalFooter } from "@/app/book/_components/legal-footer";
 import { AutoRefresh } from "./auto-refresh";
+import { appBaseUrl } from "@/lib/app-url";
+import { bookingQrText } from "@/lib/notifications/rules";
+import { qrSvg } from "@/lib/notifications/qr";
 
 // Confirmation page. It is reached with the booking code, so it shows NO personal data
 // (no name, e-mail, phone or plate) — only what the customer needs to see right after booking.
@@ -64,6 +67,9 @@ export default async function BookedPage({ params }: { params: Promise<{ brand: 
   const online = booking.paymentMethod === "ONLINE";
   // Online booking that is not confirmed yet: either Stripe's confirmation is on its way or nothing was paid
   const waitingForPayment = online && booking.status === "unconfirmed";
+  // QR code with the booking code (the same as in the confirmation e-mail); shown once the booking is confirmed
+  const base = booking.status === "confirmed" ? await appBaseUrl() : null;
+  const qr = base ? await qrSvg(bookingQrText(base, booking.code)).catch(() => null) : null;
   return (
     <main className="pub-wrap">
 
@@ -89,6 +95,7 @@ export default async function BookedPage({ params }: { params: Promise<{ brand: 
           <span className="pub-muted">Ihr Buchungscode</span>
           <div className="pub-code">{booking.code}</div>
         </div>
+        {qr && <div className="pub-qr" role="img" aria-label={`QR-Code ${booking.code}`} dangerouslySetInnerHTML={{ __html: qr }} />}
         <div className="pub-sum">
           <span>Tarif: {booking.rate.name}</span>
           <span>Anreise: {formatBerlin(booking.arrivalAt)} Uhr</span>

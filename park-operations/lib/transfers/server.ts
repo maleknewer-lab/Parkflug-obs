@@ -2,6 +2,7 @@
 // rows with lib/transfers/day.ts. Used by the transfer list and the driver app.
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import { effectivePickup, flightLabel, normalizeFlightNumber, type FlightState } from "@/lib/flights/rules";
 import { buildTransferDay } from "./day";
 
 export const TRANSFER_SELECT = {
@@ -29,11 +30,25 @@ export const TRANSFER_SELECT = {
   customer: { select: { firstName: true, lastName: true, phone: true } },
   rate: { select: { name: true, service: true, lotType: true } },
   space: { select: { label: true } },
+  flights: { where: { leg: "return" }, select: { flightNumber: true, state: true, scheduledAt: true, expectedAt: true, actualAt: true, delayMin: true, checkedAt: true } },
   payments: { where: { status: { in: ["PAID", "REFUNDED"] } }, select: { amountCents: true, refundedCents: true } },
 } satisfies Prisma.BookingSelect;
 
 type Loaded = Prisma.BookingGetPayload<{ select: typeof TRANSFER_SELECT }>;
-export type TransferBooking = Loaded & { service: Loaded["rate"]["service"]; lotType: Loaded["rate"]["lotType"]; takenCents: number };
+export type TransferBooking = Loaded & {
+  service: Loaded["rate"]["service"];
+  lotType: Loaded["rate"]["lotType"];
+  takenCents: number;
+  pickupAt: Date;
+  flightStatus: ReturnType<typeof flightLabel>;
+};
+
+/** Flight row of the booking's current return flight number (a changed number is ignored). */
+function currentFlight(b: Loaded) {
+  const f = b.flights[0];
+  if (!f || f.flightNumber !== normalizeFlightNumber(b.returnFlight)) return null;
+  return { ...f, state: f.state as FlightState };
+}
 
 export function toTransferBooking(b: Loaded): TransferBooking {
   return {
@@ -41,6 +56,8 @@ export function toTransferBooking(b: Loaded): TransferBooking {
     service: b.rate.service,
     lotType: b.rate.lotType,
     takenCents: b.payments.reduce((s, p) => s + p.amountCents - p.refundedCents, 0),
+    pickupAt: effectivePickup(b.departureAt, currentFlight(b)),
+    flightStatus: flightLabel(currentFlight(b)),
   };
 }
 
