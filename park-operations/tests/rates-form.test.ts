@@ -98,3 +98,25 @@ describe("parsePriceTable", () => {
     expect(parsePriceTable(full({ extra: "0" })).ok).toBe(false);
   });
 });
+
+import { parseColor, parseDateInput, parsePastedPrices } from "../lib/rates/form";
+describe("pasted prices (Phase 7.1)", () => {
+  it("30 values from a column, optional extra day", () => {
+    const col = Array.from({ length: 30 }, (_, i) => `${15 + i},00 €`).join("\n");
+    const r = parsePastedPrices(col);
+    expect(r.ok && r.dayPriceCents[29]).toBe(4400);
+    expect(r.ok && r.extraDayCents).toBeNull();
+    const r2 = parsePastedPrices(`${col}\t3`);
+    expect(r2.ok && r2.extraDayCents).toBe(300);
+  });
+  it("refuses a wrong count or a bad value", () => {
+    expect(parsePastedPrices("1 2 3").ok).toBe(false);
+    expect(parsePastedPrices(Array(30).fill("x").join(" ")).ok).toBe(false);
+  });
+  it("dates and colours", () => {
+    expect(parseDateInput("2026-11-01")?.toISOString()).toBe("2026-11-01T00:00:00.000Z");
+    expect(parseDateInput("2026-02-30")).toBeNull();
+    expect(parseColor("#C0894A")).toBe("#c0894a");
+    expect(parseColor("red")).toBeNull();
+  });
+});

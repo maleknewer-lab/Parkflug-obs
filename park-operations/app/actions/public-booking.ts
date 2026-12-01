@@ -163,7 +163,7 @@ async function createPublicBookingInner(fd: FormData): Promise<CheckoutState> {
           oversize: d.oversize,
           priceCents: quote.result.totalCents,
           discountCents: quote.result.discountCents,
-          priceBreakdown: breakdownJson(quote.result, null),
+          priceBreakdown: breakdownJson(quote.result, null, { seasonName: quote.seasonName, occupancyPct: quote.occupancyPct }),
           paid: false,
           paymentMethod: online ? "ONLINE" : "CASH",
           couponId: quote.couponId,

@@ -8,25 +8,60 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { normalizePhone } from "@/lib/notifications/rules";
 
-export type TemplateKey = "confirmation" | "reminder" | "landed";
+export type TemplateKey = "confirmation" | "reminder" | "landed" | "cancellation" | "review";
 
-export const WA_TEMPLATES: Record<TemplateKey, { name: string; params: string[]; text: string }> = {
+export type WaTemplate = {
+  name: string;
+  /** Meta category: UTILITY = about the booking (per-booking WhatsApp consent); MARKETING = advertising (marketing opt-in) */
+  category: "UTILITY" | "MARKETING";
+  params: string[];
+  text: string;
+  /** optional footer line, created in Meta together with the body */
+  footer?: string;
+};
+
+export const WA_TEMPLATES: Record<TemplateKey, WaTemplate> = {
   confirmation: {
+    category: "UTILITY",
     name: "buchung_bestaetigt",
     params: ["Vorname", "Marke", "Buchungscode", "Anreise", "Rückkehr", "Link"],
     text: "Hallo {{1}}, Ihre Buchung bei {{2}} ist bestätigt. Buchungscode: {{3}}. Anreise: {{4}} Uhr, Rückkehr: {{5}} Uhr. Buchung ansehen oder stornieren: {{6}}",
   },
   reminder: {
+    category: "UTILITY",
     name: "anreise_erinnerung",
     params: ["Vorname", "Marke", "Anreise", "Buchungscode", "Kontakt (Telefon)"],
     text: "Hallo {{1}}, wir erinnern Sie an Ihre Anreise bei {{2}} am {{3}} Uhr. Ihr Buchungscode: {{4}}. Bei Fragen erreichen Sie uns unter {{5}}.",
   },
   landed: {
+    category: "UTILITY",
     name: "rueckflug_gelandet",
     params: ["Vorname", "Flugnummer", "Hinweis der Marke", "Kontakt (Telefon)"],
     text: "Hallo {{1}}, Ihr Flug {{2}} ist gelandet – willkommen zurück! {{3}} Bei Fragen erreichen Sie uns unter {{4}}.",
   },
+  // Phase 7 (Fawaz 2026-12-01): cancellation + review request
+  cancellation: {
+    category: "UTILITY",
+    name: "buchung_storniert",
+    params: ["Vorname", "Buchungscode", "Marke", "Anreise", "Hinweis zu Kosten/Erstattung", "Kontakt (Telefon)"],
+    text: "Hallo {{1}}, Ihre Buchung {{2}} bei {{3}} mit Anreise am {{4}} Uhr wurde storniert. {{5}} Bei Fragen erreichen Sie uns unter {{6}}.",
+  },
+  review: {
+    category: "MARKETING",
+    name: "bewertung_anfrage",
+    params: ["Vorname", "Marke", "Bewertungslink"],
+    text: "Hallo {{1}}, vielen Dank, dass Sie bei {{2}} geparkt haben! Wir hoffen, Sie hatten eine gute Reise. Über eine kurze Bewertung würden wir uns sehr freuen: {{3}}",
+    footer: "Keine Nachrichten mehr? Antworten Sie mit STOP.",
+  },
 };
+
+/** Sentence {{5}} of "buchung_storniert". */
+export function cancellationNote(o: { free: boolean; refund: string | null; refundPending: boolean }): string {
+  if (o.refund) return `Der bezahlte Betrag von ${o.refund} wird auf Ihr Zahlungsmittel erstattet.`;
+  if (o.refundPending) return "Die Erstattung des bezahlten Betrags veranlassen wir in Kürze.";
+  if (o.free) return "Es fallen keine Kosten an.";
+  return "Die Stornierung erfolgte kurzfristig vor der Anreise, daher bleibt der Preis laut AGB fällig.";
+}
 
 export const WA_LANGUAGE = "de";
 export const DEFAULT_LANDING_NOTE = "Wir holen Sie wie vereinbart ab.";

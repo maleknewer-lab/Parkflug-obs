@@ -108,3 +108,18 @@ textarea.ui-inp { min-height: 88px; resize: vertical; line-height: 1.45; }
 .occ-bar.full { fill: var(--red, #c4534f); }
 .occ-cap { stroke: var(--muted, #6b7380); stroke-dasharray: 4 4; stroke-width: 1; }
 .occ-lbl { fill: var(--muted, #6b7380); font-size: 10px; text-anchor: middle; }
+/* Tarife & Preise, Phase 7: seasons (legend, 12-month bar, season boxes), dots in tabs, tiers */
+.ui-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; font-weight: 600; color: var(--muted, #6b7482); margin-bottom: 6px; }
+.ui-legend i, .ui-dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; background: var(--muted, #6b7482); }
+.ui-scal { position: relative; border-radius: 8px; background: var(--surface-2, #f1f3f6); margin-top: 8px; overflow: hidden; }
+.ui-scal-b { position: absolute; height: 10px; border-radius: 5px; }
+.ui-scal-now { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--red, #c4534f); }
+.ui-scal-m { display: grid; grid-template-columns: repeat(12, 1fr); font-size: 11px; color: var(--muted, #6b7482); margin-top: 6px; }
+.ui-scal-m span { overflow: hidden; white-space: nowrap; }
+.ui-season { border: 1px solid var(--line, #dfe3e8); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.ui-inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ui-inline .ui-check { min-height: 40px; padding: 6px 10px; }
+.ui-color { width: 44px; height: 40px; padding: 2px; border-radius: 10px; border: 1px solid var(--line, #dfe3e8); background: var(--surface, #f8f9fa); flex: none; }
+.ui-confirm { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ui-confirm[open] > summary { opacity: .6; }
+.ui-tier { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

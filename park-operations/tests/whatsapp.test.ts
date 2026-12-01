@@ -93,3 +93,19 @@ describe("contact in short messages", () => {
     expect(contactOf({ brand, company: null })).toBeNull();
   });
 });
+
+import { cancellationNote } from "../lib/whatsapp/rules";
+describe("Phase 7 templates", () => {
+  it("cancellation and review templates", () => {
+    expect(WA_TEMPLATES.cancellation.name).toBe("buchung_storniert");
+    expect(WA_TEMPLATES.cancellation.category).toBe("UTILITY");
+    expect(WA_TEMPLATES.review.name).toBe("bewertung_anfrage");
+    expect(WA_TEMPLATES.review.category).toBe("MARKETING");
+    expect(templateBody("review", ["Max", "ParkFlug", "https://de.trustpilot.com/evaluate/parkflug.de"])).toContain("trustpilot");
+  });
+  it("cancellation note", () => {
+    expect(cancellationNote({ free: true, refund: "45,00 €", refundPending: false })).toContain("45,00 €");
+    expect(cancellationNote({ free: true, refund: null, refundPending: false })).toBe("Es fallen keine Kosten an.");
+    expect(cancellationNote({ free: false, refund: null, refundPending: false })).toContain("fällig");
+  });
+});

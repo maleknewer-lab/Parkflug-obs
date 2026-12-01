@@ -76,8 +76,13 @@ export function calculatePrice(input: PriceInput): PriceResult {
 
   const lines: PriceLine[] = [];
 
-  // Parking
-  const parking = parkingCents(days, table);
+  // Parking (season list chosen by the caller) + occupancy surcharge, rounded to whole euros
+  const surchargePct = input.parkingSurchargePct ?? 0;
+  if (!Number.isInteger(surchargePct) || surchargePct < 0 || surchargePct > 100) {
+    throw new PricingError("INVALID_COUNT", "parkingSurchargePct must be 0–100");
+  }
+  const listParking = parkingCents(days, table);
+  const parking = surchargePct > 0 ? Math.round((listParking * (100 + surchargePct)) / 10_000) * 100 : listParking;
   lines.push({
     kind: "parking",
     label: `Parken (${days} ${days === 1 ? "Tag" : "Tage"})`,
@@ -182,6 +187,7 @@ export function calculatePrice(input: PriceInput): PriceResult {
     discountCents,
     discountSource,
     totalCents: subtotalCents - discountCents,
+    parkingSurchargePct: surchargePct,
   };
 }
 
