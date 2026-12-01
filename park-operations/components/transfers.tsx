@@ -61,7 +61,7 @@ export function seatsText(s: { seatBaby: number; seatKind: number; seatBoost: nu
 export function FlightChip({ row }: { row: TransferRow<TransferBooking> }) {
   const flight = row.dir === "in" ? row.booking.outboundFlight : row.booking.returnFlight;
   if (!flight) return <span className="chip">Keine Flugdaten</span>;
-  const live = row.dir === "out" ? row.booking.flightStatus : null;
+  const live = row.dir === "out" ? row.booking.flightStatus : row.booking.departureStatus;
   const tone = live ? { ok: " ok", amber: " warn", warn: " bad", muted: "" }[live.tone] : "";
   return (
     <span className={`chip${tone}`}>
@@ -129,6 +129,7 @@ export function TransferRowView({ r, office }: { r: TransferRow<TransferBooking>
         </div>
         <div className="who">
           <span className="n">{office ? <Link href={`/admin/bookings/${b.id}`}>{name}</Link> : name}</span>
+          {b.status === "unconfirmed" && <span className="chip warn">unbestätigt</span>}
           <Tel phone={b.customer.phone} />
         </div>
         <div className="c3">

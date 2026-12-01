@@ -9,6 +9,9 @@ import {
 import { db } from "@/lib/db";
 import { formatBerlin } from "@/lib/pricing";
 import { Pager } from "../bookings/pager";
+import { mergeCustomerAction } from "@/app/actions/customers";
+import { duplicateGroups } from "@/lib/booking/duplicates";
+import { Message } from "../rates/ui";
 
 // Customers list (admin + dispo), laid out like the prototype: header, search, one table.
 // Customers with several bookings are flagged "Stammkunde".
@@ -38,6 +41,20 @@ export default async function CustomersPage({
     }),
   ]);
 
+  // Possible duplicates (same phone, different e-mail) — admin only, merged with one click
+  const dups =
+    me.role === "admin" && !q
+      ? duplicateGroups(
+          (
+            await db.customer.findMany({
+              where: { phone: { not: null } },
+              select: { id: true, firstName: true, lastName: true, email: true, phone: true, createdAt: true, _count: { select: { bookings: true } } },
+              take: 5000,
+            })
+          ).map((c) => ({ ...c, bookings: c._count.bookings })),
+        ).slice(0, 20)
+      : [];
+
   return (
     <div className="page">
       <div className="ui-ph">
@@ -46,6 +63,30 @@ export default async function CustomersPage({
           <p>{total} {total === 1 ? "Kunde" : "Kunden"}</p>
         </div>
       </div>
+
+      <Message saved={first(sp.saved) || undefined} error={first(sp.error) || undefined} />
+
+      {dups.length > 0 && (
+        <section className="card pad ui-stack" style={{ gap: 8 }}>
+          <div className="ui-sec-t">Mögliche doppelte Kunden (gleiche Telefonnummer)</div>
+          {dups.map((g) => (
+            <div key={g[0].id} className="ui-stack" style={{ gap: 4 }}>
+              {g.slice(1).map((c) => (
+                <form key={c.id} action={mergeCustomerAction} className="ui-kv">
+                  <input type="hidden" name="from" value={c.id} />
+                  <input type="hidden" name="into" value={g[0].id} />
+                  <span>
+                    <b>{c.firstName} {c.lastName}</b> <span className="ui-meta">{c.email} · {c.bookings} Buchungen</span> →{" "}
+                    <b>{g[0].firstName} {g[0].lastName}</b> <span className="ui-meta">{g[0].email} · {g[0].phone}</span>
+                  </span>
+                  <button className="btn soft sm" type="submit">Zusammenführen</button>
+                </form>
+              ))}
+            </div>
+          ))}
+          <span className="ui-meta">Die Buchungen wandern zum älteren Kunden, der doppelte Eintrag wird gelöscht. Rechnungen bleiben unverändert.</span>
+        </section>
+      )}
 
       <form method="get" className="ui-bar">
         <input className="ui-inp ui-search" type="search" name="q" defaultValue={q} aria-label="Kundensuche"

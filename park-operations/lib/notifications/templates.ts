@@ -75,6 +75,7 @@ export type BookingMailData = {
   seats: string | null; // "1 × Kindersitz"
   extras: string[];
   price: string; // "89,00 €"
+  smallBusiness?: boolean; // Kleinunternehmer: no "inkl. MwSt."
   payment: string; // "Online bezahlt" / "Zahlung vor Ort (Bar)"
   customerNote: string | null;
   freeCancelUntil: string | null; // null = free window already over
@@ -96,7 +97,7 @@ export function bookingConfirmationMail(d: BookingMailData, f: MailFooter): Mail
   details.push(["Personen", d.persons]);
   if (d.seats) details.push(["Kindersitze", d.seats]);
   if (d.extras.length) details.push(["Extras", d.extras.join(", ")]);
-  details.push(["Preis", `${d.price} inkl. MwSt.`], ["Zahlung", d.payment]);
+  details.push(["Preis", d.smallBusiness ? d.price : `${d.price} inkl. MwSt.`], ["Zahlung", d.payment]);
   if (d.customerNote) details.push(["Ihr Hinweis", d.customerNote]);
 
   const intro = d.updated

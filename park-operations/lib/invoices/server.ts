@@ -7,6 +7,7 @@
 // Invoices are never deleted; a correction is a storno invoice (one per invoice, unique in the database).
 
 import type { Prisma } from "@prisma/client";
+import { withContact } from "@/lib/booking/contact";
 import { db } from "@/lib/db";
 import { calendarDaysInclusive } from "@/lib/pricing/dates";
 import {
@@ -43,7 +44,8 @@ type LoadedBooking = Prisma.BookingGetPayload<{ include: typeof bookingInclude }
 
 async function lockAndLoad(tx: Tx, bookingId: string): Promise<LoadedBooking | null> {
   await tx.$queryRaw`SELECT 1 FROM "Booking" WHERE "id" = ${bookingId} FOR UPDATE`;
-  return tx.booking.findUnique({ where: { id: bookingId }, include: bookingInclude });
+  const b = await tx.booking.findUnique({ where: { id: bookingId }, include: bookingInclude });
+  return b ? withContact(b) : null; // invoice recipient = the name typed with this booking
 }
 
 const rowsOf = (b: LoadedBooking): InvoiceRow[] =>
@@ -86,7 +88,8 @@ async function issueInvoice(tx: Tx, b: LoadedBooking, userId: string | null) {
   const { year, seq, number, issuedAt: now } = await nextNumber(tx, company.id, company.invoicePrefix);
   const days = calendarDaysInclusive(b.arrivalAt, b.departureAt);
   const lines = invoiceLines({ breakdown: b.priceBreakdown, priceCents: b.priceCents, overstayFeeCents: overstayFees(b), days });
-  const vatRateBp = b.brand.vatRateBp;
+  // Kleinunternehmer (§ 19 UStG): no VAT on the invoice, whatever the brand's VAT rate says
+  const vatRateBp = company.smallBusiness ? 0 : b.brand.vatRateBp;
   const { netCents, vatCents } = splitVat(b.priceCents, vatRateBp);
   const fullName = `${b.customer.firstName} ${b.customer.lastName}`.trim();
   const companyName = b.billingCompany || b.customer.company || null;
@@ -116,6 +119,7 @@ async function issueInvoice(tx: Tx, b: LoadedBooking, userId: string | null) {
         iban: company.iban,
         bic: company.bic,
         footer: company.invoiceFooter,
+        smallBusiness: company.smallBusiness,
       },
       buyer: {
         name: companyName ?? fullName,

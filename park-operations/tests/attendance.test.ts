@@ -1,4 +1,4 @@
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import assert from "node:assert/strict";
 import { attendanceSummary, dayCell, greeting, hoursByUser, hoursInRange, todayStatus, type ShiftRow } from "../lib/attendance";
 import { berlinDayRange } from "../lib/transfers/day";
@@ -58,5 +58,18 @@ describe("greeting", () => {
     assert.equal(greeting(t("2026-12-10T07:00:00Z")), "Guten Morgen");
     assert.equal(greeting(t("2026-12-10T12:00:00Z")), "Guten Tag");
     assert.equal(greeting(t("2026-12-10T19:00:00Z")), "Guten Abend");
+  });
+});
+
+import { isOpenShift, MAX_SHIFT_HOURS, shiftEnd } from "@/lib/attendance";
+describe("forgotten shifts", () => {
+  const start = new Date("2026-12-01T06:00:00Z");
+  const row = { userId: "u", startedAt: start, endedAt: null };
+  it("an open shift counts at most MAX_SHIFT_HOURS and is no longer on duty after that", () => {
+    const later = new Date(start.getTime() + 30 * 3_600_000);
+    expect(shiftEnd(row, later).getTime() - start.getTime()).toBe(MAX_SHIFT_HOURS * 3_600_000);
+    expect(isOpenShift(row, later)).toBe(false);
+    expect(isOpenShift(row, new Date(start.getTime() + 3_600_000))).toBe(true);
+    expect(hoursInRange(row, { start, end: new Date(start.getTime() + 48 * 3_600_000) }, later)).toBe(MAX_SHIFT_HOURS);
   });
 });

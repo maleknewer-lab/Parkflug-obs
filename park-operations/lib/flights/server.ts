@@ -2,7 +2,7 @@
 import { db } from "@/lib/db";
 import { berlinDateKey } from "@/lib/pricing/dates";
 import { fetchFlight, flightApiReady } from "./client";
-import { normalizeFlightNumber, parseAeroDataBox, pollConfig, pollDue, type FlightState } from "./rules";
+import { normalizeFlightNumber, parseAeroDataBox, parseDeparture, pollConfig, pollDue, type FlightState } from "./rules";
 
 export type RefreshResult = { state: string; landedNow: boolean; error?: string };
 
@@ -54,10 +54,50 @@ export async function refreshReturnFlight(bookingId: string): Promise<RefreshRes
   }
 }
 
+/**
+ * Outbound flight (Phase 6.4 follow-up): asked ONCE within 24 h before the arrival, only for the
+ * departure time shown in the transfer list ("Abflug 08:45"). Never throws.
+ */
+export async function refreshOutboundFlight(bookingId: string): Promise<string> {
+  const b = await db.booking.findUnique({ where: { id: bookingId }, select: { outboundFlight: true, arrivalAt: true } });
+  const number = normalizeFlightNumber(b?.outboundFlight);
+  if (!b || !number) return "none";
+  const base = { bookingId, leg: "outbound", flightNumber: number, checkedAt: new Date() };
+  try {
+    // the flight leaves on the day the car is parked (or the next day for late arrivals)
+    let info = parseDeparture(await fetchFlight(number, berlinDateKey(b.arrivalAt), "Departure"));
+    let calls = 1;
+    if (!info) {
+      info = parseDeparture(await fetchFlight(number, berlinDateKey(new Date(b.arrivalAt.getTime() + 86_400_000)), "Departure"));
+      calls = 2;
+    }
+    const data = info
+      ? { ...base, state: info.state, statusText: info.statusText || null, scheduledAt: info.scheduledAt, expectedAt: info.expectedAt, origin: info.destination, error: null }
+      : { ...base, state: "notfound", error: "Kein Abflug mit dieser Nummer ab DUS gefunden" };
+    await db.flightCheck.upsert({
+      where: { bookingId_leg: { bookingId, leg: "outbound" } },
+      create: { ...data, calls },
+      update: { ...data, calls: { increment: calls } },
+    });
+    return data.state;
+  } catch (e) {
+    const error = e instanceof Error ? e.message.slice(0, 200) : "Fehler";
+    console.error("[flights] outbound", number, error);
+    await db.flightCheck
+      .upsert({
+        where: { bookingId_leg: { bookingId, leg: "outbound" } },
+        create: { ...base, state: "error", error, calls: 1 },
+        update: { checkedAt: base.checkedAt, error, calls: { increment: 1 } },
+      })
+      .catch(() => undefined);
+    return "error";
+  }
+}
+
 const KNOWN: FlightState[] = ["scheduled", "enroute", "landed", "canceled", "diverted", "unknown"];
 
 /** Cron run: refreshes every return flight that is due (see pollDue). Returns the bookings that just landed. */
-export async function pollFlights(now = new Date(), limit = 40): Promise<{ checked: number; due: number; landed: string[]; errors: number; skipped?: string }> {
+export async function pollFlights(now = new Date(), limit = 40): Promise<{ checked: number; due: number; landed: string[]; errors: number; outboundChecked?: number; skipped?: string }> {
   if (!flightApiReady()) return { checked: 0, due: 0, landed: [], errors: 0, skipped: "AERODATABOX_API_KEY fehlt" };
   const cfg = pollConfig(process.env);
   const span = (cfg.windowHours + 6) * 3_600_000;
@@ -86,5 +126,24 @@ export async function pollFlights(now = new Date(), limit = 40): Promise<{ check
     if (r.state === "error") errors++;
     if (r.landedNow) landed.push(b.id);
   }
-  return { checked: rows.length, due: due.length, landed, errors };
+  // Outbound flights: one look within 24 h before the arrival (departure time for the transfer list)
+  const outbound = await db.booking.findMany({
+    where: {
+      status: "confirmed",
+      outboundFlight: { not: null },
+      transferStatus: "expected",
+      arrivalAt: { gte: new Date(now.getTime() - 2 * 3_600_000), lte: new Date(now.getTime() + 24 * 3_600_000) },
+    },
+    select: { id: true, outboundFlight: true, flights: { where: { leg: "outbound" }, select: { flightNumber: true } } },
+    take: 200,
+  });
+  let outboundChecked = 0;
+  for (const b of outbound) {
+    if (outboundChecked >= 20) break;
+    const n = normalizeFlightNumber(b.outboundFlight);
+    if (!n || b.flights[0]?.flightNumber === n) continue;
+    if ((await refreshOutboundFlight(b.id)) === "error") errors++;
+    outboundChecked++;
+  }
+  return { checked: rows.length, due: due.length, landed, errors, outboundChecked };
 }

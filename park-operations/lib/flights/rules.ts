@@ -80,6 +80,36 @@ export function parseAeroDataBox(json: unknown, home = HOME_AIRPORT): FlightInfo
   return null;
 }
 
+export type DepartureInfo = { number: string; state: FlightState; statusText: string; scheduledAt: Date | null; expectedAt: Date | null; destination: string | null };
+
+/** The leg that departs from our airport (outbound flight): planned / expected departure time. */
+export function parseDeparture(json: unknown, home = HOME_AIRPORT): DepartureInfo | null {
+  const list = Array.isArray(json) ? json : obj(json) ? [json] : [];
+  for (const raw of list) {
+    const f = obj(raw);
+    const dep = obj(f?.departure);
+    if (!f || !dep || str(obj(dep.airport)?.iata)?.toUpperCase() !== home) continue;
+    const statusText = str(f.status) ?? "";
+    return {
+      number: normalizeFlightNumber(str(f.number)) ?? str(f.number) ?? "",
+      state: stateOf(statusText),
+      statusText,
+      scheduledAt: parseUtc(dep.scheduledTime),
+      expectedAt: parseUtc(dep.revisedTime) ?? parseUtc(dep.predictedTime),
+      destination: str(obj(obj(f.arrival)?.airport)?.iata),
+    };
+  }
+  return null;
+}
+
+/** Chip for an arrival row: "Abflug 08:45" (expected time if known). */
+export function departureLabel(f: { state: FlightState; scheduledAt: Date | null; expectedAt: Date | null } | null): FlightLabel | null {
+  if (!f) return null;
+  if (f.state === "canceled") return { text: "Abflug annulliert", tone: "warn" };
+  const at = f.expectedAt ?? f.scheduledAt;
+  return at ? { text: `Abflug ${hm(at)}`, tone: "muted" } : null;
+}
+
 export type PollConfig = { windowHours: number; farMin: number; nearMin: number; nearHours: number; afterHours: number };
 
 export const DEFAULT_POLL: PollConfig = { windowHours: 12, farMin: 60, nearMin: 15, nearHours: 3, afterHours: 6 };

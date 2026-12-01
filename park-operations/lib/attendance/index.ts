@@ -7,9 +7,24 @@ export type Range = { start: Date; end: Date };
 
 const HOUR = 3_600_000;
 
+/**
+ * A shift nobody ended (browser closed instead of "Schicht beenden") counts at most this long; the cron
+ * then closes it in the database (lib/shifts.ts closeStaleShifts). Stops "24 h on duty" days.
+ */
+export const MAX_SHIFT_HOURS = 12;
+
+/** End of a shift for counting: its end, else now — but never more than MAX_SHIFT_HOURS after the start. */
+export function shiftEnd(s: ShiftRow, now: Date): Date {
+  if (s.endedAt) return s.endedAt;
+  return new Date(Math.min(now.getTime(), s.startedAt.getTime() + MAX_SHIFT_HOURS * HOUR));
+}
+
+/** Still on duty: not ended and not older than MAX_SHIFT_HOURS. */
+export const isOpenShift = (s: ShiftRow, now: Date) => !s.endedAt && now.getTime() - s.startedAt.getTime() < MAX_SHIFT_HOURS * HOUR;
+
 /** Hours of a shift inside a range (an open shift runs until `now`). */
 export function hoursInRange(s: ShiftRow, r: Range, now: Date): number {
-  const end = s.endedAt ?? now;
+  const end = shiftEnd(s, now);
   const from = Math.max(s.startedAt.getTime(), r.start.getTime());
   const to = Math.min(end.getTime(), r.end.getTime(), now.getTime());
   return Math.max(0, to - from) / HOUR;
@@ -19,11 +34,11 @@ export type DayCell = { first: Date; last: Date | null; hours: number } | null; 
 
 /** One cell of the attendance grid: first start, last end ("jetzt" while open), hours that day. */
 export function dayCell(shifts: ShiftRow[], r: Range, now: Date): DayCell {
-  const touching = shifts.filter((s) => s.startedAt < r.end && (s.endedAt ?? now) > r.start);
+  const touching = shifts.filter((s) => s.startedAt < r.end && shiftEnd(s, now) > r.start);
   if (touching.length === 0) return null;
   const first = new Date(Math.max(Math.min(...touching.map((s) => s.startedAt.getTime())), r.start.getTime()));
-  const open = touching.some((s) => s.endedAt === null);
-  const lastEnd = Math.min(Math.max(...touching.map((s) => (s.endedAt ?? now).getTime())), r.end.getTime());
+  const open = touching.some((s) => isOpenShift(s, now));
+  const lastEnd = Math.min(Math.max(...touching.map((s) => shiftEnd(s, now).getTime())), r.end.getTime());
   return {
     first,
     last: open && now < r.end ? null : new Date(lastEnd),
@@ -37,7 +52,7 @@ export type TodayStatus =
   | { kind: "absent" };
 
 export function todayStatus(shifts: ShiftRow[], today: Range, now: Date): TodayStatus {
-  const open = shifts.filter((s) => s.endedAt === null).sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime());
+  const open = shifts.filter((s) => isOpenShift(s, now)).sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime());
   if (open.length) return { kind: "on_duty", since: open[0].startedAt };
   const cell = dayCell(shifts, today, now);
   if (cell && cell.last) return { kind: "worked", from: cell.first, to: cell.last };

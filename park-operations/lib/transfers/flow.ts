@@ -1,7 +1,7 @@
 // Check-in / check-out rules (pure, unit-tested): which step comes next, what must be collected at
 // check-out and the late-pickup fee. Fees come from the brand (overstayFeeGarageCents /
 // overstayFeeOutdoorCents), never hard-coded.
-import { calendarDaysInclusive } from "@/lib/pricing/dates";
+import { berlinDateKey, calendarDaysInclusive } from "@/lib/pricing/dates";
 import type { LotType, TransferStatus } from "./day";
 
 type Booking = {
@@ -74,4 +74,17 @@ export function parseSpaceLabel(v: string): string | null | undefined {
 /** Signature from the canvas: a PNG data URL, at most ~200 KB. */
 export function parseSignature(v: string): string | null {
   return /^data:image\/png;base64,[A-Za-z0-9+/=]{100,280000}$/.test(v) ? v : null;
+}
+
+/**
+ * Is the pickup due, so the driver may check the car out? On or after the (expected) pickup day in
+ * Berlin, or once the customer is back / waiting for the car. Before that the check-out is hidden.
+ */
+export function pickupIsDue(
+  b: { transferStatus: string; departureAt: Date; pickupAt?: Date | null },
+  now: Date,
+): boolean {
+  if (b.transferStatus === "waiting_for_pickup" || b.transferStatus === "back_at_lot") return true;
+  const at = b.pickupAt ?? b.departureAt;
+  return berlinDateKey(at) <= berlinDateKey(now);
 }

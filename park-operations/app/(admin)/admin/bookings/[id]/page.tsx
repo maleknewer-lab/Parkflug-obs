@@ -10,12 +10,15 @@ import { cancellationPolicy } from "@/lib/booking";
 import { allowedBrandIds, brandAllowed, requireOffice } from "@/lib/booking/auth";
 import { recomputeStoredBooking } from "@/lib/booking/server";
 import { bookingFormValues, manualPriceOf } from "@/lib/booking/values";
+import { withContact } from "@/lib/booking/contact";
 import { db } from "@/lib/db";
+import { historyValue, plural } from "@/lib/format";
 import { activeInvoice, INVOICE_STATUS_LABEL, invoiceStatus, manualCreateError } from "@/lib/invoices";
 import { formatBerlin, priceDifference } from "@/lib/pricing";
 import { formatEuro } from "@/lib/rates/form";
 import { Check, Field, Message } from "../../rates/ui";
 import { BookingFields } from "../fields";
+import { KeepForm } from "../keep-form";
 
 const STATUS = { unconfirmed: "Unbestätigt", confirmed: "Bestätigt", cancelled: "Storniert" } as const;
 const STATUS_CHIP = { unconfirmed: "amber", confirmed: "ok", cancelled: "warn" } as const;
@@ -38,10 +41,7 @@ const MESSAGE_STATUS: Record<string, string> = { sent: "gesendet", delivered: "z
 
 type Breakdown = { lines?: { label: string; quantity: number; totalCents: number }[] } | null;
 
-function show(v: unknown): string {
-  if (v === null || v === undefined || v === "") return "—";
-  return typeof v === "object" ? JSON.stringify(v) : String(v);
-}
+const show = historyValue; // ISO times → Berlin time
 
 // Booking page, laid out like the prototype: header with status chips, cards for customer, trip, price, notes,
 // then price check, edit, cancel and history.
@@ -56,10 +56,10 @@ export default async function BookingPage({
   const { id } = await params;
   const sp = await searchParams;
 
-  const b = await db.booking.findUnique({
+  const raw = await db.booking.findUnique({
     where: { id },
     include: {
-      brand: true,
+      brand: { include: { company: { select: { name: true, invoicePrefix: true } } } },
       customer: true,
       rate: true,
       coupon: true,
@@ -69,7 +69,8 @@ export default async function BookingPage({
       activity: { orderBy: { createdAt: "desc" }, include: { user: { select: { name: true } } } },
     },
   });
-  if (!b || !brandAllowed(await allowedBrandIds(me.id), b.brandId)) notFound();
+  if (!raw || !brandAllowed(await allowedBrandIds(me.id), raw.brandId)) notFound();
+  const b = withContact(raw); // name / phone typed with this booking win over the customer record
 
   // Invoices: admin only (like the Rechnungen menu)
   const isAdmin = me.role === "admin";
@@ -168,8 +169,8 @@ export default async function BookingPage({
         <div className="ui-kv">
           <span>Personen</span>
           <span>
-            {persons} ({b.adults} Erw., {b.kids} Kinder)
-            {seats > 0 ? ` · Sitze: ${b.seatBaby} Baby, ${b.seatKind} Kind, ${b.seatBoost} Erhöhung` : ""}
+            {persons} ({b.adults} Erw., {plural(b.kids, "Kind", "Kinder")})
+            {seats > 0 ? ` · Sitze: ${[b.seatBaby && plural(b.seatBaby, "Babyschale", "Babyschalen"), b.seatKind && plural(b.seatKind, "Kindersitz", "Kindersitze"), b.seatBoost && plural(b.seatBoost, "Sitzerhöhung", "Sitzerhöhungen")].filter(Boolean).join(", ")}` : ""}
           </span>
         </div>
         {b.extras.length > 0 && (
@@ -199,7 +200,14 @@ export default async function BookingPage({
       {isAdmin && (
         <section className="card pad ui-stack" style={{ gap: 8 }}>
           <div className="ui-sec-t">Rechnung</div>
-          {invoices.length === 0 && <span className="ui-meta">Noch keine Rechnung. Sie wird automatisch erstellt, sobald die Buchung bezahlt ist, spätestens beim Check-out.</span>}
+          {!b.brand.company || !b.brand.company.invoicePrefix ? (
+            <div className="ui-banner">
+              ⚠ Keine Rechnung möglich: {!b.brand.company ? `${b.brand.name} ist keiner Firma zugeordnet` : `${b.brand.company.name} hat noch kein Rechnungskürzel`}.
+              Bitte unter <Link href="/admin/companies">Firmen</Link> ergänzen – danach entstehen Rechnungen automatisch.
+            </div>
+          ) : (
+            invoices.length === 0 && <span className="ui-meta">Noch keine Rechnung. Sie wird automatisch erstellt, sobald die Buchung bezahlt ist, spätestens beim Check-out.</span>
+          )}
           {invoices.map((i) => {
             const st = invoiceStatus(i);
             const chip = st === "paid" ? "ok" : st === "open" ? "amber" : "warn";
@@ -364,7 +372,7 @@ export default async function BookingPage({
         <section className="card pad">
           <details className="ui-details">
             <summary>Buchung bearbeiten</summary>
-            <form action={updateBookingAction} className="ui-steps" style={{ paddingTop: 12 }}>
+            <KeepForm action={updateBookingAction} className="ui-steps" style={{ paddingTop: 12 }}>
               <input type="hidden" name="id" value={b.id} />
               <label className="ui-field">
                 <span>Tarif</span>
@@ -380,7 +388,7 @@ export default async function BookingPage({
                 Nur ein eingetragener manueller Preis wird sofort übernommen.
               </span>
               <div><button className="btn go" type="submit">Änderungen speichern</button></div>
-            </form>
+            </KeepForm>
           </details>
         </section>
       )}

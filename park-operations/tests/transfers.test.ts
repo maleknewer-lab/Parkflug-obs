@@ -55,7 +55,7 @@ describe("berlinDayRange", () => {
 
 describe("buildTransferDay", () => {
   const now = t("2026-12-10T12:00:00Z");
-  it("arrival and pickup of the day; cancelled and unconfirmed never show", () => {
+  it("arrival and pickup of the day; cancelled never shows, unconfirmed shows (marked in the UI)", () => {
     const r = buildTransferDay(
       [
         bk(),
@@ -66,7 +66,8 @@ describe("buildTransferDay", () => {
       day,
       now,
     );
-    assert.equal(r.arrivals.length, 1);
+    assert.equal(r.arrivals.length, 2);
+    assert.equal(r.arrivals.filter((a) => a.booking.status === "unconfirmed").length, 1);
     assert.equal(r.pickups.length, 1);
   });
   it("arrival is late 30 min after the planned time, done after check-in", () => {
@@ -172,5 +173,16 @@ describe("check-in / check-out flow", () => {
     assert.equal(parseSignature("data:image/png;base64," + "A".repeat(200)), "data:image/png;base64," + "A".repeat(200));
     assert.equal(parseSignature("data:image/svg+xml;base64," + "A".repeat(200)), null);
     assert.equal(parseSignature(""), null);
+  });
+});
+
+import { pickupIsDue } from "@/lib/transfers";
+describe("pickupIsDue", () => {
+  const now = new Date("2026-12-10T08:00:00Z");
+  it("hidden before the pickup day, shown on it, or when the customer is back", () => {
+    assert.equal(pickupIsDue({ transferStatus: "arrived_at_lot", departureAt: new Date("2026-12-12T10:00:00Z") }, now), false);
+    assert.equal(pickupIsDue({ transferStatus: "arrived_at_lot", departureAt: new Date("2026-12-10T20:00:00Z") }, now), true);
+    assert.equal(pickupIsDue({ transferStatus: "waiting_for_pickup", departureAt: new Date("2026-12-12T10:00:00Z") }, now), true);
+    assert.equal(pickupIsDue({ transferStatus: "arrived_at_lot", departureAt: new Date("2026-12-09T20:00:00Z") }, now), true);
   });
 });

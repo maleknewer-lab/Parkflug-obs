@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { loadAccountById } from "@/lib/payments/account";
 import { formatBerlin } from "@/lib/pricing";
 import { formatEuro } from "@/lib/rates/form";
+import { totalLabel } from "@/lib/invoices/rules";
 import { retrievePaymentIntent } from "@/lib/stripe/client";
 import { hitClient, TOO_MANY } from "@/lib/security/rate-limit";
 import { LegalFooter } from "@/app/book/_components/legal-footer";
@@ -37,7 +38,7 @@ export default async function PayPage({ params }: { params: Promise<{ brand: str
       priceCents: true,
       arrivalAt: true,
       departureAt: true,
-      brand: { select: { name: true, impressumUrl: true, privacyUrl: true, termsUrl: true } },
+      brand: { select: { name: true, impressumUrl: true, privacyUrl: true, termsUrl: true, company: { select: { smallBusiness: true } } } },
       payments: { where: { method: "ONLINE" }, orderBy: { createdAt: "desc" }, take: 1 },
     },
   });
@@ -81,7 +82,7 @@ export default async function PayPage({ params }: { params: Promise<{ brand: str
         <div className="pub-sum">
           <span>Anreise: {formatBerlin(booking.arrivalAt)} Uhr</span>
           <span>Abreise: {formatBerlin(booking.departureAt)} Uhr</span>
-          <span>Gesamtpreis (inkl. MwSt.): {formatEuro(booking.priceCents)} €</span>
+          <span>{totalLabel("Gesamtpreis", booking.brand.company?.smallBusiness)}: {formatEuro(booking.priceCents)} €</span>
         </div>
         <p className="pub-muted" style={{ margin: 0 }}>
           Ihre Buchung wird erst nach erfolgreicher Zahlung bestätigt. Bitte schließen Sie die Zahlung innerhalb weniger Minuten ab.

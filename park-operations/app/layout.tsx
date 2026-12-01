@@ -11,8 +11,9 @@ const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono"
 export const metadata: Metadata = { title: "Park Operations", robots: { index: false, follow: false } };
 export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 
-// Same as js/theme.js: apply the saved theme before first paint.
-const THEME_SCRIPT = `(function(){try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}})();`;
+// Same as js/theme.js: apply the saved theme before first paint. Staff screens start dark like the demo
+// (Fawaz 2026-12-02); customer pages follow the device setting until the visitor picks one.
+const THEME_SCRIPT = `(function(){try{var t=localStorage.getItem("theme");if(!t&&!/^\\/(book|manage|unsubscribe)(\\/|$)/.test(location.pathname))t="dark";if(t)document.documentElement.dataset.theme=t}catch(e){}})();`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

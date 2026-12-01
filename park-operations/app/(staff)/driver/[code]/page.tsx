@@ -12,6 +12,7 @@ import { requirePath } from "@/lib/session";
 import {
   canCheckIn,
   canCheckOut,
+  pickupIsDue,
   nextStep,
   openAmountCents,
   overstayDays,
@@ -74,6 +75,9 @@ export default async function DriverJobPage({
   const next = nextStep(b);
   const inMode = canCheckIn(b);
   const outMode = canCheckOut(b);
+  // Check-out only once the pickup is due (pickup day reached, or the customer is back / waiting);
+  // before that it sits folded away for an early return, so it is not pressed by mistake after check-in.
+  const pickupDue = pickupIsDue(b, now);
   const saved = first(sp.saved);
   const error = first(sp.error);
 
@@ -168,7 +172,10 @@ export default async function DriverJobPage({
           </form>
         )}
 
-        {outMode && (
+        {outMode && !pickupDue && (
+          <div className="card pad meta">Check-out ab dem Abholtag ({formatBerlin(b.pickupAt)}). Kommt der Kunde früher zurück: zuerst „Wartet auf Rückkehr“ wählen.</div>
+        )}
+        {outMode && pickupDue && (
           <form action={checkOutAction} className="card pad grid">
             <input type="hidden" name="id" value={b.id} />
             {days > 0 && fee > 0 && (

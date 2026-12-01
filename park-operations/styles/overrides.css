@@ -59,3 +59,22 @@ details>summary.btn::-webkit-details-marker{display:none}
 .trade-tbl>summary{cursor:pointer;color:var(--muted);font-weight:600}
 .trade-tbl[open]>summary{margin-bottom:6px}
 .trade-tbl .tbl td,.trade-tbl .tbl th{padding:6px 10px}
+
+/* Driver app: the action button sits below the fields (a sticky button covered "Stellplatz" / "Kilometer" on phones) */
+.drv .sticky-act { position: static; background: none; padding: 4px 0 0; }
+
+/* Fonts: next/font self-hosts Geist under a generated family name, so the literal "Geist Mono" in
+   tokens.css never matched and digits fell back to the system mono font (slashed zero). Use the
+   next/font variables (set on <html>) — same fonts as the demo. */
+:root {
+  --font: var(--font-geist), "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: var(--font-geist-mono), "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+/* Header: "Flugdaten live · DUS" only where there is room */
+@media (max-width: 640px) { .top .hide-sm { display: none; } }
+
+/* Driver app: camera preview of "QR scannen" */
+.qr-scan { flex-basis: 100%; display: grid; gap: 8px; }
+.qr-scan video { width: 100%; max-height: 320px; border-radius: 12px; background: var(--surface-2); object-fit: cover; }
+.scanrow { flex-wrap: wrap; }

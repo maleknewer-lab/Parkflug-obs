@@ -2,6 +2,7 @@ import Link from "next/link";
 import { greeting } from "@/lib/attendance";
 import { allowedBrandIds } from "@/lib/booking/auth";
 import { db } from "@/lib/db";
+import { plural } from "@/lib/format";
 import { canSeeRevenue } from "@/lib/permissions";
 import { berlinDateKey } from "@/lib/pricing/dates";
 import { formatEuro } from "@/lib/rates/form";
@@ -35,8 +36,8 @@ export default async function AdminHome() {
   ]);
   const series = canSeeRevenue(me.role) ? await loadRevenueSeries(berlinDateKey(now), allowed) : null;
   const capacity = locations.reduce((s, l) => s + l.capacity, 0);
-  const revenue = arrivals.reduce((s, r) => s + r.booking.priceCents, 0);
-  const openBookings = new Map([...arrivals, ...pickups].filter((r) => !r.done).map((r) => [r.booking.id, r.booking]));
+  const revenue = arrivals.filter((r) => r.booking.status === "confirmed").reduce((s, r) => s + r.booking.priceCents, 0);
+  const openBookings = new Map([...arrivals, ...pickups].filter((r) => !r.done && r.booking.status === "confirmed").map((r) => [r.booking.id, r.booking]));
   const cashOpen = [...openBookings.values()].filter((b) => b.paymentMethod !== "EC").reduce((s, b) => s + openOf(b), 0);
   const next = [...arrivals, ...pickups]
     .filter((r) => !r.done)
@@ -58,8 +59,8 @@ export default async function AdminHome() {
         {canSeeRevenue(me.role) && (
           <div className="card kpi hero"><span className="l">Umsatz Anreisen heute</span><span className="v num">{formatEuro(revenue)} €</span><span className="s">{arrivals.length} Buchungen</span></div>
         )}
-        <div className="card kpi"><span className="l">Ankünfte heute</span><span className="v num">{arrivals.length}</span><span className="s">{arrivals.filter((r) => r.done).length} erledigt · {persons(arrivals)} Personen · {seats(arrivals)} Kindersitze</span></div>
-        <div className="card kpi"><span className="l">Abholungen heute</span><span className="v num">{pickups.length}</span><span className="s">{pickups.filter((r) => r.done).length} erledigt · {persons(pickups)} Personen · {seats(pickups)} Kindersitze</span></div>
+        <div className="card kpi"><span className="l">Ankünfte heute</span><span className="v num">{arrivals.length}</span><span className="s">{arrivals.filter((r) => r.done).length} erledigt · {plural(persons(arrivals), "Person", "Personen")} · {plural(seats(arrivals), "Kindersitz", "Kindersitze")}</span></div>
+        <div className="card kpi"><span className="l">Abholungen heute</span><span className="v num">{pickups.length}</span><span className="s">{pickups.filter((r) => r.done).length} erledigt · {plural(persons(pickups), "Person", "Personen")} · {plural(seats(pickups), "Kindersitz", "Kindersitze")}</span></div>
         <div className="card kpi">
           <span className="l">Auf dem Platz</span>
           <span className="v num">{onLot}{capacity > 0 && <span className="muted kpi-of"> / {capacity}</span>}</span>

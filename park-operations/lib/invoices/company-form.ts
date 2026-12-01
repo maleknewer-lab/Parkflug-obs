@@ -13,6 +13,7 @@ export type CompanyFields = {
   bic: string | null;
   invoiceFooter: string | null;
   invoicePrefix: string;
+  smallBusiness: boolean;
 };
 
 export type CompanyParse = { ok: true; data: CompanyFields } | { ok: false; error: string };
@@ -59,6 +60,7 @@ export function parseCompanyForm(get: (name: string) => string): CompanyParse {
       bic: bicRaw === "" ? null : bicRaw,
       invoiceFooter: opt(get("invoiceFooter"), 500),
       invoicePrefix,
+      smallBusiness: get("smallBusiness") === "on",
     },
   };
 }

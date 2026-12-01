@@ -5,6 +5,7 @@ import { allowedBrandIds, requireOffice } from "@/lib/booking/auth";
 import { db } from "@/lib/db";
 import { LOT_LABEL, Message, SERVICE_LABEL } from "../../rates/ui";
 import { BookingFields } from "../fields";
+import { KeepForm } from "../keep-form";
 
 function RateIcon({ service }: { service: "SHUTTLE" | "VALET" }) {
   return service === "VALET" ? (
@@ -91,14 +92,14 @@ export default async function NewBookingPage({
 
       <Message error={sp.error} />
 
-      <form action={createBookingAction} className="card pad ui-steps">
+      <KeepForm action={createBookingAction} className="card pad ui-steps">
         <input type="hidden" name="rateId" value={rate.id} />
         <BookingFields seatsEnabled={seatsEnabled} extras={extras} />
         <div className="ui-btn-row">
           <button className="btn go" type="submit">Buchung anlegen</button>
           <Link className="btn soft" href="/admin/bookings">Abbrechen</Link>
         </div>
-      </form>
+      </KeepForm>
     </div>
   );
 }
