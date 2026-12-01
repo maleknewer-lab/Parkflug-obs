@@ -223,6 +223,25 @@ export async function updateBrandWhatsappAction(fd: FormData) {
   back(listFor(fd), "saved", `${brand.name}: WhatsApp gespeichert`);
 }
 
+// Thank-you / review e-mail (Phase 6.5): on/off, review link (Trustpilot, Google …), delay after check-out
+export async function updateBrandReviewAction(fd: FormData) {
+  const me = await requireRole("admin");
+  const id = text(fd, "id");
+  const brand = await db.brand.findUnique({ where: { id } });
+  if (!brand) back(listFor(fd), "error", "Marke nicht gefunden");
+  const url = parseOptionalHttpsUrl(text(fd, "reviewUrl"));
+  if (url === undefined) back(listFor(fd), "error", `${brand.name}: Bewertungslink muss eine vollständige https://-Adresse sein`);
+  const hours = parseIntIn(text(fd, "reviewDelayHours"), 1, 168);
+  if (hours === null) back(listFor(fd), "error", `${brand.name}: Wartezeit: 1–168 Stunden`);
+  const enabled = fd.get("reviewEnabled") === "on";
+  if (enabled && !url) back(listFor(fd), "error", `${brand.name}: Für die Bewertungs-E-Mail zuerst den Bewertungslink eintragen`);
+  const next = { reviewEnabled: enabled, reviewUrl: url as string | null, reviewDelayHours: hours };
+  const changes = diffFields(brand, next, Object.keys(next) as (keyof typeof next)[]);
+  await db.brand.update({ where: { id }, data: next });
+  await log(me.id, "Brand", id, "update_review", changes);
+  back(listFor(fd), "saved", `${brand.name}: Bewertung gespeichert`);
+}
+
 export async function sendTestWhatsappAction(fd: FormData) {
   const me = await requireRole("admin");
   const id = text(fd, "id");

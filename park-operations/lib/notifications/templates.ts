@@ -190,6 +190,25 @@ export function cancellationMail(d: CancellationMailData, f: MailFooter): Mail {
   return { subject, text, html: layout("Stornierung", html, f) };
 }
 
+// ───────── Thank you + review (after the pickup) ─────────
+
+export type ReviewMailData = { customerName: string; reviewUrl: string; unsubscribeUrl: string };
+
+/** Counts as advertising (BGH VI ZR 225/17): only under UWG §7(3), with the objection link in the mail. */
+export function reviewMail(d: ReviewMailData, f: MailFooter): Mail {
+  const subject = `Danke für Ihren Besuch bei ${f.brandName}`;
+  const lines = [
+    `vielen Dank, dass Sie bei ${f.brandName} geparkt haben. Wir hoffen, Sie hatten eine gute Reise.`,
+    "Wie zufrieden waren Sie mit uns? Ihre Bewertung hilft uns und anderen Reisenden sehr – sie dauert nur eine Minute.",
+  ];
+  const optOut = "Sie möchten keine solchen E-Mails mehr erhalten? Dann können Sie hier jederzeit widersprechen:";
+  const html = `<p style="margin:0 0 12px">Hallo ${esc(d.customerName)},</p>${lines.map((l) => `<p style="margin:0 0 12px">${esc(l)}</p>`).join("")}
+<p style="margin:0 0 16px"><a href="${esc(d.reviewUrl)}" style="display:inline-block;background:${C.primary};color:#f8f9fa;text-decoration:none;padding:10px 16px;border-radius:8px">Jetzt bewerten</a></p>
+<p style="margin:0;color:${C.muted};font-size:12px">${esc(optOut)} <a href="${esc(d.unsubscribeUrl)}" style="color:${C.muted}">Abmelden</a></p>`;
+  const text = [`Hallo ${d.customerName},`, "", ...lines, "", `Jetzt bewerten: ${d.reviewUrl}`, "", `${optOut} ${d.unsubscribeUrl}`].join("\n") + textFooter(f);
+  return { subject, text, html: layout("Danke", html, f) };
+}
+
 // ───────── Reminder before arrival ─────────
 
 export type ReminderMailData = { code: string; customerName: string; arrival: string; plate: string; manageUrl: string | null };

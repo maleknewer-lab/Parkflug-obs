@@ -6,6 +6,7 @@ import {
   saveExtraAction,
   sendTestEmailAction,
   sendTestWhatsappAction,
+  updateBrandReviewAction,
   updateBrandWhatsappAction,
   updateBrandLinksAction,
   updateBrandMessagingAction,
@@ -360,6 +361,21 @@ export default async function RatesPage({
             </div>
           </details>
         </div>
+        <div className="ui-sec-t">Danke &amp; Bewertung</div>
+        <form action={updateBrandReviewAction} className="ui-stack">
+          <input type="hidden" name="id" value={b.id} />
+          {hidden}
+          <Check label="Nach der Abholung eine Danke-E-Mail mit Bewertungslink senden" name="reviewEnabled" checked={b.reviewEnabled} />
+          <div className="ui-kgrid">
+            <Field text label="Bewertungslink" name="reviewUrl" defaultValue={b.reviewUrl ?? ""} hint="https://… (Trustpilot, Google-Bewertung …)" />
+            <Field label="Senden nach (Stunden nach dem Check-out)" name="reviewDelayHours" defaultValue={b.reviewDelayHours} hint="1–168, Standard 24" />
+          </div>
+          <span className="ui-meta">
+            Gilt rechtlich als Werbung: geht nur an Website-Buchungen (Hinweis im Formular), nie an Kunden, die widersprochen haben, und enthält immer einen Abmeldelink.
+          </span>
+          <div><button className="btn" type="submit">Speichern</button></div>
+        </form>
+
         <form action={sendTestWhatsappAction} className="ui-stack">
           <input type="hidden" name="id" value={b.id} />
           {hidden}

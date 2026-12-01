@@ -176,6 +176,10 @@ model Brand {
   whatsappPhoneNumberId String?
   whatsappEnabled       Boolean @default(false)
   whatsappLandingNote   String? // sentence in the "landed" message, e.g. where the driver waits
+  // Thank-you / review e-mail after the pickup (Phase 6.5): link per brand (Trustpilot, Google …)
+  reviewEnabled    Boolean @default(false)
+  reviewUrl        String?
+  reviewDelayHours Int     @default(24)
 
   // Online booking: unpaid online bookings are cancelled after this many minutes (used from PR 2b)
   unpaidHoldMinutes Int @default(30)

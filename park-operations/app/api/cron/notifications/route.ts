@@ -3,9 +3,10 @@
 //   1. flight status of return flights that are due (lib/flights, AeroDataBox quota-friendly)
 //   2. message after landing (WhatsApp, with consent)
 //   3. reminders before arrival (WhatsApp with consent, else e-mail)
+//   4. thank-you / review e-mails after the pickup (Phase 6.5)
 import { pollFlights } from "@/lib/flights/server";
 import { onFlightsLanded } from "@/lib/notifications/landing";
-import { sendArrivalReminders } from "@/lib/notifications/server";
+import { sendArrivalReminders, sendReviewRequests } from "@/lib/notifications/server";
 import { cronAuthorized } from "@/lib/security/cron-auth";
 
 export const runtime = "nodejs";
@@ -18,7 +19,8 @@ async function run(req: Request) {
   const flights = await pollFlights();
   const landedMessages = await onFlightsLanded(flights.landed);
   const reminders = await sendArrivalReminders();
-  return Response.json({ flights, landedMessages, reminders });
+  const reviews = await sendReviewRequests();
+  return Response.json({ flights, landedMessages, reminders, reviews });
 }
 
 export const GET = run;

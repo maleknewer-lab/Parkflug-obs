@@ -29,6 +29,7 @@ const MESSAGE_KIND: Record<string, string> = {
   cancellation: "Stornierung",
   handover: "Übergabeprotokoll",
   arrival_reminder: "Erinnerung",
+  review: "Danke & Bewertung",
   wa_confirmation: "WhatsApp: Bestätigung",
   wa_reminder: "WhatsApp: Erinnerung",
   wa_landed: "WhatsApp: Gelandet",

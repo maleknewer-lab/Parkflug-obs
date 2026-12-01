@@ -10,6 +10,7 @@ import { invoiceFileName, renderInvoicePdf } from "@/lib/invoices/pdf";
 import { formatBerlin } from "@/lib/pricing";
 import { formatEuro } from "@/lib/rates/form";
 import { mailTransport, smtpReady } from "./mailer";
+import { reviewDue, unsubscribeUrl } from "./unsubscribe";
 import { qrPng } from "./qr";
 import { bookingQrText, contactOf, deliveryDecision, liveAllowed, resolveSender, systemSender } from "./rules";
 import { sendWaMessage } from "@/lib/whatsapp/client";
@@ -17,6 +18,7 @@ import { helloWorldPayload, templateBody, templatePayload, toWaNumber, type Temp
 import {
   bookingConfirmationMail,
   arrivalReminderMail,
+  reviewMail,
   cancellationMail,
   handoverMail,
   invoiceMail,
@@ -71,6 +73,7 @@ async function deliver(args: {
   userId?: string | null;
   bypassMode?: boolean; // admin test e-mail to an address typed by hand
   redact?: string; // secret (e.g. a password link) that must not be stored in the Message log
+  headers?: Record<string, string>; // e.g. List-Unsubscribe
 }): Promise<SendResult> {
   const channel: MessageChannel = "EMAIL";
   const to = (args.to ?? "").trim();
@@ -127,6 +130,7 @@ async function deliver(args: {
         text: mail.text,
         html: mail.html,
         attachments: args.attachments ? await args.attachments() : undefined,
+        headers: args.headers,
       });
       result = { status: "sent", messageId: info.messageId };
     }
@@ -302,6 +306,56 @@ export async function sendArrivalReminders(now = new Date(), limit = 50): Promis
           ),
       });
     }
+    if (r.status === "sent") sent++;
+  }
+  return sent;
+}
+
+// ───────── Thank you + review (Phase 6.5) ─────────
+
+/**
+ * Review e-mails: brand switched on with a review link, booking checked out `reviewDelayHours` ago
+ * (at most 7 days), website booking (the objection notice was shown in the form, UWG §7(3)), customer
+ * has not objected, not sent before. Every mail carries the unsubscribe link.
+ */
+export async function sendReviewRequests(now = new Date(), limit = 50): Promise<number> {
+  const secret = process.env.AUTH_SECRET;
+  const base = await appBaseUrl();
+  if (!secret || !base) return 0;
+  const rows = await db.booking.findMany({
+    where: {
+      status: "confirmed",
+      transferStatus: "departed",
+      source: "WEBSITE",
+      termsAcceptedAt: { not: null },
+      departureAt: { gte: new Date(now.getTime() - 14 * 86_400_000) },
+      brand: { reviewEnabled: true, reviewUrl: { not: null } },
+      customer: { emailOptOutAt: null },
+      messages: { none: { kind: "review" } },
+    },
+    include: {
+      customer: true,
+      brand: { include: { company: true } },
+      activity: { where: { action: "check_out" }, orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } },
+    },
+    orderBy: { departureAt: "asc" },
+    take: 200,
+  });
+  let sent = 0;
+  for (const b of rows) {
+    if (sent >= limit) break;
+    const out = b.activity[0]?.createdAt;
+    if (!out || !b.brand.reviewUrl || !reviewDue(out, b.brand.reviewDelayHours, now)) continue;
+    const unsub = unsubscribeUrl(base, b.customerId, secret);
+    const r = await deliver({
+      brand: b.brand,
+      kind: "review",
+      to: b.customer.email,
+      bookingId: b.id,
+      customerId: b.customerId,
+      headers: { "List-Unsubscribe": `<${unsub}>` },
+      build: (footer) => reviewMail({ customerName: `${b.customer.firstName} ${b.customer.lastName}`.trim(), reviewUrl: b.brand.reviewUrl!, unsubscribeUrl: unsub }, footer),
+    });
     if (r.status === "sent") sent++;
   }
   return sent;
