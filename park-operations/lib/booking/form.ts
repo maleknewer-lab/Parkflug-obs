@@ -22,6 +22,7 @@ export type BookingFormData = {
   plate: string;
   vehicle: string | null;
   oversize: boolean;
+  whatsapp: boolean; // customer agreed to booking messages by WhatsApp
   extras: { extraId: string; quantity: number }[];
   couponCode: string | null;
   status: "confirmed" | "unconfirmed";
@@ -157,6 +158,7 @@ export function parseBookingForm(
         plate,
         vehicle: optional("vehicle", "Fahrzeug", 60),
         oversize: get("oversize") === "on",
+        whatsapp: get("whatsapp") === "on",
         extras,
         couponCode: couponRaw === "" ? null : couponRaw,
         status,

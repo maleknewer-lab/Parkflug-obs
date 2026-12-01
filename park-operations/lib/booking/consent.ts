@@ -2,11 +2,11 @@
 // (UWG §7, DSGVO). Bump TERMS_VERSION whenever the texts or the linked terms change.
 export const TERMS_VERSION = "provisional-2026-11";
 
-export type Consent = { terms: boolean; smsOptIn: boolean };
+export type Consent = { terms: boolean; smsOptIn: boolean; whatsapp: boolean };
 
 /** Checkboxes arrive as "on" or not at all. Terms are mandatory; SMS opt-in is never pre-ticked. */
 export function readConsent(get: (name: string) => string): Consent {
-  return { terms: get("termsAccepted") === "on", smsOptIn: get("smsOptIn") === "on" };
+  return { terms: get("termsAccepted") === "on", smsOptIn: get("smsOptIn") === "on", whatsapp: get("whatsappInfo") === "on" };
 }
 
 /**
@@ -14,6 +14,6 @@ export function readConsent(get: (name: string) => string): Consent {
  * somebody else in by typing their e-mail, so the opt-in is stored only when the customer record's
  * phone number is the number typed in this form.
  */
-export function shouldStoreSmsOptIn(consent: Consent, customerPhone: string | null, formPhone: string | null): boolean {
+export function shouldStoreSmsOptIn(consent: { smsOptIn: boolean }, customerPhone: string | null, formPhone: string | null): boolean {
   return consent.smsOptIn && customerPhone !== null && formPhone !== null && customerPhone === formPhone;
 }

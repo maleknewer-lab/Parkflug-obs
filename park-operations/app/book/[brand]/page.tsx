@@ -57,6 +57,7 @@ export default async function PublicBookingPage({
           onlineHint={staff && status !== "ok" ? ONLINE_HINT[status] : null}
           checkoutKey={crypto.randomUUID()}
           termsUrl={brand.termsUrl}
+          whatsapp={brand.whatsappEnabled && !!brand.whatsappPhoneNumberId}
           privacyUrl={brand.privacyUrl}
           defaults={defaults}
         />

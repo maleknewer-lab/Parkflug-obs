@@ -152,6 +152,9 @@ async function createPublicBookingInner(fd: FormData): Promise<CheckoutState> {
           seatBaby: d.seatBaby,
           seatKind: d.seatKind,
           seatBoost: d.seatBoost,
+          // booking messages by WhatsApp go to the number typed here (only with the box ticked)
+          whatsappPhone: consent.whatsapp ? d.phone : null,
+          whatsappOptInAt: consent.whatsapp && d.phone ? now : null,
           plate: d.plate,
           vehicle: d.vehicle,
           oversize: d.oversize,
@@ -205,6 +208,7 @@ async function createPublicBookingInner(fd: FormData): Promise<CheckoutState> {
           paymentMethod: { from: null, to: booking.paymentMethod },
           termsVersion: { from: null, to: TERMS_VERSION },
           smsOptIn: { from: null, to: consent.smsOptIn },
+          whatsappInfo: { from: null, to: consent.whatsapp },
         } as unknown as Prisma.InputJsonObject,
       },
     });

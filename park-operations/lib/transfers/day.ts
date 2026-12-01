@@ -22,6 +22,8 @@ export type TransferInput = {
   seatBoost: number;
   customerNote: string | null;
   internalNote: string | null;
+  /** expected pickup from the flight status (Phase 6.4); falls back to departureAt */
+  pickupAt?: Date | null;
 };
 
 export type Direction = "in" | "out";
@@ -84,7 +86,8 @@ export function buildTransferDay<T extends TransferInput>(
     const overdue = isToday && b.departureAt < day.start && onLot(b.transferStatus);
     if (pickupToday || overdue) {
       const done = b.transferStatus === "departed";
-      pickups.push({ dir: "out", at: b.departureAt, booking: b, done, late: overdue || (!done && isLate(b.departureAt, now)), overdue });
+      const at = b.pickupAt ?? b.departureAt; // a delayed flight moves the pickup
+      pickups.push({ dir: "out", at, booking: b, done, late: overdue || (!done && isLate(at, now)), overdue });
     }
   }
   const byTime = (a: TransferRow<T>, b: TransferRow<T>) => a.at.getTime() - b.at.getTime();

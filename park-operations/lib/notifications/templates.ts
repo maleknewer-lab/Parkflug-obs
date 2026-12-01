@@ -190,6 +190,19 @@ export function cancellationMail(d: CancellationMailData, f: MailFooter): Mail {
   return { subject, text, html: layout("Stornierung", html, f) };
 }
 
+// ───────── Reminder before arrival ─────────
+
+export type ReminderMailData = { code: string; customerName: string; arrival: string; plate: string; manageUrl: string | null };
+
+export function arrivalReminderMail(d: ReminderMailData, f: MailFooter): Mail {
+  const subject = `Erinnerung: Ihre Anreise am ${d.arrival} – ${f.brandName}`;
+  const lines = [`wir freuen uns auf Sie: Ihre Anreise ist am ${d.arrival} Uhr (Fahrzeug ${d.plate}).`, `Ihr Buchungscode: ${d.code}. Bitte halten Sie ihn bei der Ankunft bereit.`];
+  const html = `<p style="margin:0 0 12px">Hallo ${esc(d.customerName)},</p>${lines.map((l) => `<p style="margin:0 0 12px">${esc(l)}</p>`).join("")}
+${d.manageUrl ? `<p style="margin:0"><a href="${esc(d.manageUrl)}" style="display:inline-block;background:${C.primary};color:#f8f9fa;text-decoration:none;padding:10px 16px;border-radius:8px">Buchung ansehen</a></p>` : ""}`;
+  const text = [`Hallo ${d.customerName},`, "", ...lines, ...(d.manageUrl ? ["", `Buchung ansehen: ${d.manageUrl}`] : [])].join("\n") + textFooter(f);
+  return { subject, text, html: layout("Erinnerung", html, f) };
+}
+
 // ───────── Handover protocol (check-in) ─────────
 
 export type HandoverMailData = {

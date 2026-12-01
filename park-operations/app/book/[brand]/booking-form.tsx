@@ -41,6 +41,7 @@ export function BookingForm(props: {
   onlineHint: string | null; // only given to logged-in staff
   checkoutKey: string;
   termsUrl: string | null;
+  whatsapp?: boolean; // brand sends booking messages by WhatsApp → show the consent box
   privacyUrl: string | null;
   defaults: { arrDate: string; depDate: string; arrTime: string; depTime: string };
 }) {
@@ -67,6 +68,7 @@ export function BookingForm(props: {
   const [payment, setPayment] = useState<"CARD" | "PAYPAL" | "CASH">(props.methods.card ? "CARD" : "CASH");
   const [terms, setTerms] = useState(false);
   const [sms, setSms] = useState(false);
+  const [wa, setWa] = useState(false);
 
   const [quote, setQuote] = useState<PublicQuoteView | null>(null);
   const [loading, setLoading] = useState(false);
@@ -297,6 +299,12 @@ export function BookingForm(props: {
           )}
           {props.onlineHint && <div className="pub-banner warn" style={{ marginTop: 10 }}>{props.onlineHint}</div>}
 
+          {props.whatsapp && (
+            <label className="pub-check" style={{ marginTop: 12 }}>
+              <input type="checkbox" name="whatsappInfo" checked={wa} onChange={(e) => setWa(e.target.checked)} />
+              <span>Buchungsbestätigung, Erinnerung und Infos zur Abholung per WhatsApp an meine Telefonnummer senden.</span>
+            </label>
+          )}
           <label className="pub-check" style={{ marginTop: 12 }}>
             <input type="checkbox" name="smsOptIn" checked={sms} onChange={(e) => setSms(e.target.checked)} />
             <span>Ja, ich möchte Angebote und Rabatte per SMS/WhatsApp erhalten (jederzeit abbestellbar).</span>

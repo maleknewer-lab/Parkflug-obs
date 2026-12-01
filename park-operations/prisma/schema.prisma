@@ -172,6 +172,10 @@ model Brand {
   contactPhone     String? // phone number printed in messages (and later the WhatsApp number); falls back to Company.phone
   messageMode      MessageMode @default(TEST)
   testRecipients   String? // e-mail addresses / phone numbers that receive messages in TEST mode (comma or line separated)
+  // WhatsApp Cloud API (Phase 6.3): the Meta "phone number ID" (not secret; the token is WHATSAPP_TOKEN)
+  whatsappPhoneNumberId String?
+  whatsappEnabled       Boolean @default(false)
+  whatsappLandingNote   String? // sentence in the "landed" message, e.g. where the driver waits
 
   // Online booking: unpaid online bookings are cancelled after this many minutes (used from PR 2b)
   unpaidHoldMinutes Int @default(30)
@@ -429,6 +433,11 @@ model Booking {
   @@index([brandId, departureAt])
   @@index([plate])
   @@index([status])
+  // WhatsApp booking messages (Phase 6.3): only with the customer's consent for THIS booking and to the
+  // number typed / confirmed with it (not marketing — that is Customer.smsOptInAt)
+  whatsappPhone    String?
+  whatsappOptInAt  DateTime?
+  flights   FlightCheck[]
 }
 
 model BookingExtra {
@@ -564,6 +573,30 @@ model CashClosing {
 
 // ───────── Messages, staff, attendance, audit ─────────
 // Log of every e-mail / WhatsApp / SMS (Phase 6). status: queued | sent | failed | skipped
+// Flight status (Phase 6.4): last answer of the flight-data API per booking and leg ("return" = the
+// flight landing at DUS, which decides the pickup). One row per booking + leg, updated by the cron.
+model FlightCheck {
+  id           String    @id @default(cuid())
+  bookingId    String
+  booking      Booking   @relation(fields: [bookingId], references: [id])
+  leg          String    @default("return")
+  flightNumber String
+  state        String // scheduled | enroute | landed | canceled | diverted | unknown | notfound | error
+  statusText   String?
+  scheduledAt  DateTime?
+  expectedAt   DateTime?
+  actualAt     DateTime?
+  delayMin     Int?
+  origin       String?
+  error        String?
+  checkedAt    DateTime
+  calls        Int       @default(0) // API calls spent on this booking (quota control)
+  landedNotifiedAt DateTime? // landing message sent (Phase 6.3)
+
+  @@unique([bookingId, leg])
+  @@index([checkedAt])
+}
+
 model Message {
   id         String @id @default(cuid())
   channel    MessageChannel
@@ -586,6 +619,7 @@ model Message {
 
   @@index([bookingId])
   @@index([createdAt])
+  @@index([providerId])
 }
 
 model User {

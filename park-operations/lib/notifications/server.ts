@@ -11,9 +11,12 @@ import { formatBerlin } from "@/lib/pricing";
 import { formatEuro } from "@/lib/rates/form";
 import { mailTransport, smtpReady } from "./mailer";
 import { qrPng } from "./qr";
-import { bookingQrText, deliveryDecision, liveAllowed, resolveSender, systemSender } from "./rules";
+import { bookingQrText, contactOf, deliveryDecision, liveAllowed, resolveSender, systemSender } from "./rules";
+import { sendWaMessage } from "@/lib/whatsapp/client";
+import { helloWorldPayload, templateBody, templatePayload, toWaNumber, type TemplateKey } from "@/lib/whatsapp/rules";
 import {
   bookingConfirmationMail,
+  arrivalReminderMail,
   cancellationMail,
   handoverMail,
   invoiceMail,
@@ -166,6 +169,144 @@ async function deliver(args: {
   return result;
 }
 
+// ───────── WhatsApp ─────────
+
+/**
+ * The one place a WhatsApp message leaves the system: brand switch + phone number ID, the brand's send
+ * mode (test numbers in testRecipients), Message log (body = the filled-in template text), booking history.
+ * The delivery status (delivered / read / failed) arrives later through /api/whatsapp/webhook.
+ */
+export async function deliverWhatsApp(args: {
+  brand: BrandForMail;
+  kind: string;
+  to: string | null | undefined;
+  template: TemplateKey | "hello_world";
+  values?: string[];
+  bookingId?: string | null;
+  customerId?: string | null;
+  userId?: string | null;
+  bypassMode?: boolean;
+}): Promise<SendResult> {
+  const brand = args.brand;
+  const number = toWaNumber(args.to);
+  const values = args.values ?? [];
+  const body = args.template === "hello_world" ? "hello_world (Meta-Testvorlage)" : templateBody(args.template, values);
+  let result: SendResult;
+  let rowId: string | null = null;
+  try {
+    const decision = args.bypassMode
+      ? number
+        ? ({ send: true, live: false } as const)
+        : ({ send: false, reason: "Keine gültige Telefonnummer" } as const)
+      : deliveryDecision({ mode: brand.messageMode, allowLive: liveAllowed(process.env), testRecipients: brand.testRecipients, channel: "WHATSAPP", to: args.to });
+    const row = await db.message.create({
+      data: {
+        channel: "WHATSAPP",
+        kind: args.kind,
+        to: (args.to ?? "").trim() || "—",
+        body,
+        status: "queued",
+        brandId: brand.id,
+        bookingId: args.bookingId ?? null,
+        customerId: args.customerId ?? null,
+        userId: args.userId ?? null,
+      },
+      select: { id: true },
+    });
+    rowId = row.id;
+    if (!brand.whatsappEnabled || !brand.whatsappPhoneNumberId) result = { status: "skipped", reason: "WhatsApp ist für diese Marke nicht eingerichtet" };
+    else if (!number) result = { status: "skipped", reason: "Keine gültige Telefonnummer (mit Ländervorwahl)" };
+    else if (!decision.send) result = { status: "skipped", reason: decision.reason };
+    else {
+      const payload = args.template === "hello_world" ? helloWorldPayload(number) : templatePayload(number, args.template, values);
+      result = { status: "sent", messageId: await sendWaMessage(brand.whatsappPhoneNumberId, payload) };
+    }
+  } catch (e) {
+    console.error(`[whatsapp] ${args.kind} failed:`, e);
+    result = { status: "failed", reason: short(e) };
+  }
+  try {
+    if (rowId) {
+      await db.message.update({
+        where: { id: rowId },
+        data: { status: result.status, error: result.reason ?? null, providerId: result.messageId ?? null, sentAt: result.status === "sent" ? new Date() : null },
+      });
+    }
+    if (args.bookingId) {
+      await db.activityLog.create({
+        data: {
+          userId: args.userId ?? null,
+          bookingId: args.bookingId,
+          entity: "Message",
+          entityId: rowId ?? args.bookingId,
+          action: result.status === "sent" ? "whatsapp_sent" : result.status === "skipped" ? "whatsapp_skipped" : "whatsapp_failed",
+          changes: { kind: { from: null, to: args.kind }, to: { from: null, to: args.to ?? null }, ...(result.reason ? { reason: { from: null, to: result.reason } } : {}) } as unknown as Prisma.InputJsonObject,
+        },
+      });
+    }
+  } catch (e) {
+    console.error("[whatsapp] log failed:", e);
+  }
+  return result;
+}
+
+/** Admin test: Meta's sample template "hello_world" to a number typed by the admin. */
+export async function sendTestWhatsApp(brandId: string, to: string, userId: string): Promise<SendResult> {
+  const brand = await db.brand.findUnique({ where: { id: brandId }, include: { company: true } });
+  if (!brand) return { status: "failed", reason: "Marke nicht gefunden" };
+  return deliverWhatsApp({ brand, kind: "wa_test", to, template: "hello_world", userId, bypassMode: true });
+}
+
+// ───────── Reminder before arrival ─────────
+
+/** Bookings to remind: confirmed, car not here yet, arrival 3–26 h away, booked at least a day ahead, not reminded yet. */
+export async function sendArrivalReminders(now = new Date(), limit = 50): Promise<number> {
+  const rows = await db.booking.findMany({
+    where: {
+      status: "confirmed",
+      transferStatus: "expected",
+      arrivalAt: { gte: new Date(now.getTime() + 3 * 3_600_000), lte: new Date(now.getTime() + 26 * 3_600_000) },
+      messages: { none: { kind: { in: ["arrival_reminder", "wa_reminder"] } } },
+    },
+    include: { customer: true, brand: { include: { company: true } } },
+    orderBy: { arrivalAt: "asc" },
+    take: limit,
+  });
+  let sent = 0;
+  for (const b of rows) {
+    if (b.arrivalAt.getTime() - b.createdAt.getTime() < 24 * 3_600_000) continue; // booked shortly before: no reminder
+    const contact = contactOf({ brand: b.brand, company: b.brand.company }) ?? b.brand.name;
+    let r: SendResult;
+    if (b.whatsappOptInAt && b.whatsappPhone && b.brand.whatsappEnabled) {
+      r = await deliverWhatsApp({
+        brand: b.brand,
+        kind: "wa_reminder",
+        to: b.whatsappPhone,
+        template: "reminder",
+        values: [b.customer.firstName, b.brand.name, formatBerlin(b.arrivalAt), b.code, contact],
+        bookingId: b.id,
+        customerId: b.customerId,
+      });
+    } else {
+      const base = await appBaseUrl();
+      r = await deliver({
+        brand: b.brand,
+        kind: "arrival_reminder",
+        to: b.customer.email,
+        bookingId: b.id,
+        customerId: b.customerId,
+        build: (footer) =>
+          arrivalReminderMail(
+            { code: b.code, customerName: `${b.customer.firstName} ${b.customer.lastName}`.trim(), arrival: formatBerlin(b.arrivalAt), plate: b.plate, manageUrl: base ? bookingQrText(base, b.code) : null },
+            footer,
+          ),
+      });
+    }
+    if (r.status === "sent") sent++;
+  }
+  return sent;
+}
+
 // ───────── Booking confirmation ─────────
 
 const bookingInclude = {
@@ -266,6 +407,19 @@ export async function sendBookingConfirmation(bookingId: string, opts: { userId?
       },
     });
     if (result.status === "sent" && invoice) await db.invoice.update({ where: { id: invoice.id }, data: { sentAt: new Date() } });
+    // WhatsApp as well, when the customer agreed for this booking (never throws)
+    if (b.whatsappOptInAt && b.whatsappPhone) {
+      await deliverWhatsApp({
+        brand: b.brand,
+        kind: "wa_confirmation",
+        to: b.whatsappPhone,
+        template: "confirmation",
+        values: [b.customer.firstName, b.brand.name, b.code, formatBerlin(b.arrivalAt), formatBerlin(b.departureAt), manageUrl],
+        bookingId: b.id,
+        customerId: b.customerId,
+        userId: opts.userId ?? null,
+      });
+    }
     return result;
   } catch (e) {
     console.error("[mail] booking confirmation failed:", e);

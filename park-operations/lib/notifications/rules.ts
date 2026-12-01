@@ -124,6 +124,11 @@ export function systemSender(env: Env): Sender | { error: string } {
   return { from: formatMailbox(name, address), fromAddress: address, replyTo: null, phone: null };
 }
 
+/** How customers reach the brand in short messages: phone, else e-mail (independent of the SMTP setup). */
+export function contactOf(input: SenderInput): string | null {
+  return input.brand.contactPhone ?? input.company?.phone ?? input.brand.emailReplyTo ?? input.company?.email ?? null;
+}
+
 /** Phone typed in the admin: "" → null, valid → trimmed, invalid → undefined. */
 export function parseContactPhone(input: string): string | null | undefined {
   const v = input.trim();

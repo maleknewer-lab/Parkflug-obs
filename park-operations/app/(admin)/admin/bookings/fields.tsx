@@ -78,6 +78,7 @@ export function BookingFields(props: {
           <Field text label="Fahrzeug (Marke/Modell)" name="vehicle" defaultValue={v.vehicle} />
         </div>
         <Check label="Übergroßes Fahrzeug (Van, > 5 m)" name="oversize" checked={v.oversize === "on"} />
+        <Check label="Buchungsinfos per WhatsApp an diese Telefonnummer (Kunde hat zugestimmt)" name="whatsapp" checked={v.whatsapp === "on"} />
       </Step>
 
       <Step title="Personen">

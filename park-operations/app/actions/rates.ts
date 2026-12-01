@@ -11,7 +11,7 @@ import { parseOptionalHttpsUrl } from "@/lib/booking/legal-links";
 import { parseOptionalEmail, parseSenderName, parseSmsSender } from "@/lib/brand/sender";
 import { parseStatementDescriptor } from "@/lib/payments/rules";
 import { cleanTestRecipients, parseContactPhone } from "@/lib/notifications/rules";
-import { SEND_RESULT_TEXT, sendTestEmail } from "@/lib/notifications/server";
+import { SEND_RESULT_TEXT, sendTestEmail, sendTestWhatsApp } from "@/lib/notifications/server";
 import { db } from "@/lib/db";
 import {
   parseEuro,
@@ -202,6 +202,34 @@ export async function sendTestEmailAction(fd: FormData) {
   if (!to) back(listFor(fd), "error", "Bitte eine gültige E-Mail-Adresse für die Test-E-Mail eingeben");
   const r = await sendTestEmail(id, to, me.id);
   back(listFor(fd), r.status === "sent" ? "saved" : "error", SEND_RESULT_TEXT(r, `Test-E-Mail an ${to}`));
+}
+
+// WhatsApp (Phase 6.3): on/off, Meta phone number ID, sentence of the "landed" message
+export async function updateBrandWhatsappAction(fd: FormData) {
+  const me = await requireRole("admin");
+  const id = text(fd, "id");
+  const brand = await db.brand.findUnique({ where: { id } });
+  if (!brand) back(listFor(fd), "error", "Marke nicht gefunden");
+  const phoneId = text(fd, "whatsappPhoneNumberId");
+  if (phoneId && !/^\d{5,30}$/.test(phoneId)) back(listFor(fd), "error", `${brand.name}: Phone-Number-ID: nur Ziffern (aus Meta → WhatsApp → API-Setup)`);
+  const note = text(fd, "whatsappLandingNote").replace(/\s+/g, " ");
+  if (note.length > 200) back(listFor(fd), "error", `${brand.name}: Hinweis nach der Landung: höchstens 200 Zeichen`);
+  const enabled = fd.get("whatsappEnabled") === "on";
+  if (enabled && !phoneId) back(listFor(fd), "error", `${brand.name}: Für WhatsApp zuerst die Phone-Number-ID eintragen`);
+  const next = { whatsappEnabled: enabled, whatsappPhoneNumberId: phoneId || null, whatsappLandingNote: note || null };
+  const changes = diffFields(brand, next, Object.keys(next) as (keyof typeof next)[]);
+  await db.brand.update({ where: { id }, data: next });
+  await log(me.id, "Brand", id, "update_whatsapp", changes);
+  back(listFor(fd), "saved", `${brand.name}: WhatsApp gespeichert`);
+}
+
+export async function sendTestWhatsappAction(fd: FormData) {
+  const me = await requireRole("admin");
+  const id = text(fd, "id");
+  const to = text(fd, "to");
+  if (!parseContactPhone(to)) back(listFor(fd), "error", "Bitte eine Telefonnummer mit Ländervorwahl eingeben, z. B. +49 170 1234567");
+  const r = await sendTestWhatsApp(id, to, me.id);
+  back(listFor(fd), r.status === "sent" ? "saved" : "error", SEND_RESULT_TEXT(r, `WhatsApp-Test an ${to}`));
 }
 
 // ───────── Rates ─────────

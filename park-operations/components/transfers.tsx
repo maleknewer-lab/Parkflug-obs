@@ -61,9 +61,11 @@ export function seatsText(s: { seatBaby: number; seatKind: number; seatBoost: nu
 export function FlightChip({ row }: { row: TransferRow<TransferBooking> }) {
   const flight = row.dir === "in" ? row.booking.outboundFlight : row.booking.returnFlight;
   if (!flight) return <span className="chip">Keine Flugdaten</span>;
+  const live = row.dir === "out" ? row.booking.flightStatus : null;
+  const tone = live ? { ok: " ok", amber: " warn", warn: " bad", muted: "" }[live.tone] : "";
   return (
-    <span className="chip">
-      <span className="mono">{flight}</span> · {row.dir === "in" ? "Abflug" : "Rückflug"}
+    <span className={`chip${tone}`}>
+      <span className="mono">{flight}</span> · {live ? live.text : row.dir === "in" ? "Abflug" : "Rückflug"}
     </span>
   );
 }

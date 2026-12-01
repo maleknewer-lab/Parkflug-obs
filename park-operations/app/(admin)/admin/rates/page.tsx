@@ -5,6 +5,8 @@ import {
   savePriceTableAction,
   saveExtraAction,
   sendTestEmailAction,
+  sendTestWhatsappAction,
+  updateBrandWhatsappAction,
   updateBrandLinksAction,
   updateBrandMessagingAction,
   updateBrandPaymentSenderAction,
@@ -14,6 +16,8 @@ import { appBaseUrl } from "@/lib/app-url";
 import { websiteFormSnippet } from "@/lib/booking/website-form";
 import { db } from "@/lib/db";
 import { liveAllowed, MESSAGE_MODE_LABEL, smtpStatus } from "@/lib/notifications/rules";
+import { flightApiReady } from "@/lib/flights/client";
+import { WA_TEMPLATES, waEnvStatus } from "@/lib/whatsapp/rules";
 import { formatEuro, formatVatPercent } from "@/lib/rates/form";
 import { requireRole } from "@/lib/session";
 import { Check, Field, LOT_LABEL, Message, SERVICE_LABEL, TextArea } from "./ui";
@@ -74,6 +78,7 @@ export default async function RatesPage({
   const bookUrl = base ? `${base}/book/${b.slug}` : null;
   const smtp = smtpStatus(process.env);
   const live = liveAllowed(process.env);
+  const wa = waEnvStatus(process.env);
 
   return (
     <div className="page">
@@ -324,6 +329,42 @@ export default async function RatesPage({
           {hidden}
           <Field text label="Test-E-Mail senden an" name="to" defaultValue="" hint="geht immer raus, auch im Testmodus" />
           <div><button className="btn soft" type="submit">Test-E-Mail senden</button></div>
+        </form>
+
+        <div className="ui-sec-t">WhatsApp</div>
+        <form action={updateBrandWhatsappAction} className="ui-stack">
+          <input type="hidden" name="id" value={b.id} />
+          {hidden}
+          <Check label="Buchungsnachrichten per WhatsApp senden (nur an Kunden, die im Formular zugestimmt haben)" name="whatsappEnabled" checked={b.whatsappEnabled} />
+          <div className="ui-kgrid">
+            <Field text label="Phone-Number-ID (Meta)" name="whatsappPhoneNumberId" defaultValue={b.whatsappPhoneNumberId ?? ""} hint="Meta → WhatsApp → API-Setup (nicht die Telefonnummer)" />
+            <Field text label="Hinweis nach der Landung" name="whatsappLandingNote" defaultValue={b.whatsappLandingNote ?? ""} hint="z. B. Ihr Fahrer wartet am Terminal-Ausgang. Leer = Standardtext" />
+          </div>
+          <div><button className="btn" type="submit">Speichern</button></div>
+        </form>
+        <div className="ui-stack" style={{ gap: 4 }}>
+          {wa.vars.map((v) => (
+            <div key={v.name} className="ui-kv"><span className="ui-mono">{v.name}</span><span>{v.present ? "✅" : "❌"}</span></div>
+          ))}
+          <div className="ui-kv"><span className="ui-mono">AERODATABOX_API_KEY (Flugstatus)</span><span>{flightApiReady() ? "✅" : "❌"}</span></div>
+          <details className="ui-details">
+            <summary>Vorlagen, die in Meta angelegt werden müssen (Kategorie „Utility“, Sprache Deutsch)</summary>
+            <div className="ui-stack" style={{ paddingTop: 12 }}>
+              {Object.values(WA_TEMPLATES).map((t) => (
+                <div key={t.name} className="ui-stack" style={{ gap: 2 }}>
+                  <b className="ui-mono">{t.name}</b>
+                  <span>{t.text}</span>
+                  <span className="ui-meta">{t.params.map((p, i) => `{{${i + 1}}} = ${p}`).join(" · ")}</span>
+                </div>
+              ))}
+            </div>
+          </details>
+        </div>
+        <form action={sendTestWhatsappAction} className="ui-stack">
+          <input type="hidden" name="id" value={b.id} />
+          {hidden}
+          <Field text label="WhatsApp-Test an" name="to" defaultValue="" hint="Meta-Vorlage hello_world; geht immer raus, auch im Testmodus" />
+          <div><button className="btn soft" type="submit">WhatsApp-Test senden</button></div>
         </form>
       </section>
     </div>

@@ -3,6 +3,9 @@ import { notFound } from "next/navigation";
 import { applyPriceAction, cancelBookingAction, updateBookingAction } from "@/app/actions/bookings";
 import { createInvoiceAction, stornoInvoiceAction } from "@/app/actions/invoices";
 import { sendConfirmationAction, sendHandoverAction, sendInvoiceAction } from "@/app/actions/messages";
+import { refreshFlightAction } from "@/app/actions/flights";
+import { flightApiReady } from "@/lib/flights/client";
+import { flightLabel, normalizeFlightNumber, type FlightState } from "@/lib/flights/rules";
 import { cancellationPolicy } from "@/lib/booking";
 import { allowedBrandIds, brandAllowed, requireOffice } from "@/lib/booking/auth";
 import { recomputeStoredBooking } from "@/lib/booking/server";
@@ -25,8 +28,12 @@ const MESSAGE_KIND: Record<string, string> = {
   invoice: "Rechnung",
   cancellation: "Stornierung",
   handover: "Übergabeprotokoll",
+  arrival_reminder: "Erinnerung",
+  wa_confirmation: "WhatsApp: Bestätigung",
+  wa_reminder: "WhatsApp: Erinnerung",
+  wa_landed: "WhatsApp: Gelandet",
 };
-const MESSAGE_STATUS: Record<string, string> = { sent: "gesendet", skipped: "nicht gesendet", failed: "Fehler", queued: "wartet" };
+const MESSAGE_STATUS: Record<string, string> = { sent: "gesendet", delivered: "zugestellt", read: "gelesen", skipped: "nicht gesendet", failed: "Fehler", queued: "wartet" };
 
 type Breakdown = { lines?: { label: string; quantity: number; totalCents: number }[] } | null;
 
@@ -57,6 +64,7 @@ export default async function BookingPage({
       coupon: true,
       extras: { include: { extra: true } },
       handover: { select: { createdAt: true, emailedAt: true } },
+      flights: { where: { leg: "return" } },
       activity: { orderBy: { createdAt: "desc" }, include: { user: { select: { name: true } } } },
     },
   });
@@ -84,6 +92,9 @@ export default async function BookingPage({
   const invoiceBlocked = manualCreateError(b, invoices);
 
   const cancelled = b.status === "cancelled";
+  // Flight status of the return flight (Phase 6.4); a row for an old flight number is ignored
+  const fl = b.flights[0] && b.flights[0].flightNumber === normalizeFlightNumber(b.returnFlight) ? b.flights[0] : null;
+  const flLabel = fl ? flightLabel({ ...fl, state: fl.state as FlightState }) : null;
   const bd = b.priceBreakdown as unknown as Breakdown;
   const manual = manualPriceOf(b.priceBreakdown);
   const persons = b.adults + b.kids;
@@ -271,8 +282,43 @@ export default async function BookingPage({
         </section>
       )}
 
+      {b.returnFlight && !cancelled && (
+        <section className="card pad ui-stack" style={{ gap: 8 }}>
+          <div className="ui-sec-t">Flugstatus Rückflug</div>
+          <div className="ui-kv">
+            <span className="ui-mono">{b.returnFlight}{fl?.origin ? ` · aus ${fl.origin}` : ""}</span>
+            <span>
+              {flLabel ? (
+                <span className={`ui-chip ${flLabel.tone === "ok" ? "ok" : flLabel.tone === "muted" ? "" : flLabel.tone}`}>{flLabel.text}</span>
+              ) : fl?.error ? (
+                <span className="ui-chip warn">{fl.error}</span>
+              ) : (
+                <span className="ui-meta">noch nicht geprüft</span>
+              )}
+            </span>
+          </div>
+          {fl && (
+            <span className="ui-meta">
+              Geprüft {formatBerlin(fl.checkedAt)}
+              {fl.scheduledAt ? ` · Plan ${formatBerlin(fl.scheduledAt)}` : ""}
+              {fl.expectedAt ? ` · erwartet ${formatBerlin(fl.expectedAt)}` : ""}
+              {fl.actualAt ? ` · gelandet ${formatBerlin(fl.actualAt)}` : ""} · {fl.calls} Abfragen
+            </span>
+          )}
+          {flightApiReady() ? (
+            <form action={refreshFlightAction}>
+              <input type="hidden" name="id" value={b.id} />
+              <button className="btn soft" type="submit">Flugstatus jetzt prüfen</button>
+            </form>
+          ) : (
+            <span className="ui-meta">Flugdaten nicht eingerichtet (AERODATABOX_API_KEY fehlt).</span>
+          )}
+        </section>
+      )}
+
       <section className="card pad ui-stack" style={{ gap: 8 }}>
-        <div className="ui-sec-t">E-Mails an den Kunden</div>
+        <div className="ui-sec-t">Nachrichten an den Kunden</div>
+        <span className="ui-meta">WhatsApp: {b.whatsappOptInAt ? `ja, an ${b.whatsappPhone ?? "—"} (Zustimmung ${formatBerlin(b.whatsappOptInAt)})` : "keine Zustimmung"}</span>
         {b.status === "confirmed" ? (
           <form action={sendConfirmationAction}>
             <input type="hidden" name="id" value={b.id} />
@@ -299,7 +345,7 @@ export default async function BookingPage({
               {m.error ? <span className="ui-meta"> · {m.error}</span> : null}
             </span>
             <span>
-              <span className={`ui-chip ${m.status === "sent" ? "ok" : m.status === "failed" ? "warn" : "amber"}`}>{MESSAGE_STATUS[m.status] ?? m.status}</span>{" "}
+              <span className={`ui-chip ${["sent", "delivered", "read"].includes(m.status) ? "ok" : m.status === "failed" ? "warn" : "amber"}`}>{MESSAGE_STATUS[m.status] ?? m.status}</span>{" "}
               <span className="ui-meta">{formatBerlin(m.createdAt)}</span>
             </span>
           </div>
