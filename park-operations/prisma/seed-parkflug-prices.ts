@@ -1,18 +1,29 @@
 // prisma/seed-parkflug-prices.ts — loads ParkFlug's price lists (Fawaz 2026-12-01) ONCE:
 //   base list = winter prices, season "Wintersaison" 01.11–31.03 (no own list → base applies),
 //   season "Sommersaison" 01.04–31.10 with its own list per rate (≈ +20 %).
-// Matches ParkFlug's SHUTTLE rates by lot type (OUTDOOR / GARAGE). Idempotent: existing seasons with the
-// same name are reused, price lists are overwritten. Every change is logged like an admin change.
-// Afterwards all prices are edited in the admin only (Tarife & Preise).
-// Run (against the staging database): DATABASE_URL=… npx tsx prisma/seed-parkflug-prices.ts
+// Matches ParkFlug's SHUTTLE rates by lot type (OUTDOOR / GARAGE). Every change is logged.
+// RUNS IN THE RENDER BUILD COMMAND on every deploy, but writes only ONCE: it stops when the marker
+// (ActivityLog entity "Seed", entityId "parkflug-prices") exists or ParkFlug already has a season price
+// list (typed in the admin) — so prices edited in the admin are never overwritten by a deploy.
+// It never fails the build: errors are logged with the tag [seed-parkflug-prices].
+// Manual run: DATABASE_URL=… npm run seed:parkflug-prices
 import { PrismaClient } from "@prisma/client";
 import { PARKFLUG_PRICES, PARKFLUG_SEASONS } from "./parkflug-prices";
 
 const db = new PrismaClient();
 
+const TAG = "[seed-parkflug-prices]";
+const MARKER = { entity: "Seed", entityId: "parkflug-prices" };
+
 async function main() {
+  if (await db.activityLog.findFirst({ where: MARKER })) return console.log(`${TAG} already done – skipped`);
   const brand = await db.brand.findUnique({ where: { slug: "parkflug" }, include: { rates: { where: { service: "SHUTTLE" } } } });
-  if (!brand) throw new Error("Brand 'parkflug' not found");
+  if (!brand) return console.log(`${TAG} brand 'parkflug' not found – skipped`);
+  if (await db.priceTable.findFirst({ where: { rate: { brandId: brand.id }, seasonId: { not: null } } })) {
+    await db.activityLog.create({ data: { ...MARKER, action: "skipped_existing_season_prices" } });
+    return console.log(`${TAG} ParkFlug already has season prices – skipped`);
+  }
+  if (brand.rates.length === 0) return console.log(`${TAG} no ParkFlug shuttle rates yet – skipped (runs again next deploy)`);
 
   const seasonIds: Record<"summer" | "winter", string> = { summer: "", winter: "" };
   for (const s of PARKFLUG_SEASONS) {
@@ -24,7 +35,7 @@ async function main() {
     await db.seasonRange.create({ data: { seasonId: season.id, startDate: new Date(`${s.start}T00:00:00Z`), endDate: new Date(`${s.end}T00:00:00Z`), yearly: true } });
     await db.season.update({ where: { id: season.id }, data: { priority: s.priority, active: true } });
     seasonIds[s.table] = season.id;
-    console.log(`Season ${s.name}: ${s.start.slice(5)} – ${s.end.slice(5)} (yearly)`);
+    console.log(`${TAG} season ${s.name}: ${s.start.slice(5)} – ${s.end.slice(5)} (yearly)`);
   }
 
   for (const rate of brand.rates) {
@@ -44,9 +55,12 @@ async function main() {
     }
     // The winter season uses the base list; drop an old own winter list so the two can never differ
     await db.priceTable.deleteMany({ where: { rateId: rate.id, seasonId: seasonIds.winter } });
-    console.log(`Rate ${rate.name} (${rate.lotType}): base = winter, summer list set`);
+    console.log(`${TAG} rate ${rate.name} (${rate.lotType}): base = winter, summer list set`);
   }
-  if (brand.rates.length === 0) console.log("No ParkFlug shuttle rates found — nothing priced.");
+  await db.activityLog.create({ data: { ...MARKER, action: "parkflug_prices_loaded" } });
+  console.log(`${TAG} done`);
 }
 
-main().finally(() => db.$disconnect());
+main()
+  .catch((e) => console.error(`${TAG} FAILED (build continues, prices not loaded):`, e))
+  .finally(() => db.$disconnect());
