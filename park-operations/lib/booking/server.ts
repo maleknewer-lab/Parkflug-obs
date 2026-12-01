@@ -23,6 +23,7 @@ const PRICING_ERRORS: Record<PricingErrorCode, string> = {
   INVALID_PRICE_TABLE: "Die Preisliste dieses Tarifs ist unvollständig",
   SEATS_DISABLED: "Kindersitze sind für diesen Tarif nicht aktiviert",
   COUPON_INVALID: "Gutschein ist nicht gültig (abgelaufen, inaktiv oder noch nicht gültig)",
+  COUPON_PERIOD: "Gutschein gilt nicht für dieses Anreisedatum",
 };
 
 export type PricedExtra = { extraId: string; name: string; quantity: number; priceCents: number };
@@ -56,6 +57,8 @@ export async function computeBookingPrice(args: {
   applyOccupancy?: boolean;
   /** Re-check of a stored booking: keep the surcharge it was booked with instead of today's occupancy. */
   fixedSurchargePct?: number;
+  /** Coupon already on the stored booking: its use limit is not checked again. */
+  existingCouponId?: string | null;
   now: Date;
 }): Promise<PricedBooking> {
   const err = (error: string): PricedBooking => ({ ok: false, error });
@@ -109,7 +112,19 @@ export async function computeBookingPrice(args: {
     const c = await db.coupon.findUnique({ where: { code: data.couponCode } });
     if (!c) return err("Gutschein unbekannt");
     if (c.brandId && c.brandId !== rate.brandId) return err("Gutschein gilt nicht für diese Marke");
-    coupon = { kind: c.kind, value: c.value, validFrom: c.validFrom, validUntil: c.validUntil, active: c.active };
+    if (c.maxUses !== null && c.id !== args.existingCouponId) {
+      const used = await db.booking.count({ where: { couponId: c.id, status: { not: "cancelled" } } });
+      if (used >= c.maxUses) return err("Gutschein wurde bereits so oft eingelöst wie erlaubt");
+    }
+    coupon = {
+      kind: c.kind,
+      value: c.value,
+      validFrom: c.validFrom,
+      validUntil: c.validUntil,
+      active: c.active,
+      arrivalFrom: c.arrivalFrom ? dateColumnKey(c.arrivalFrom) : null,
+      arrivalTo: c.arrivalTo ? dateColumnKey(c.arrivalTo) : null,
+    };
     couponId = c.id;
   }
 
@@ -152,8 +167,14 @@ export function stayDayKeys(arrival: Date, departure: Date): string[] {
 
 /** Highest occupancy (%) of a lot on the stay days; cancelled bookings never count. 0 without capacity. */
 export async function lotPeakOccupancy(locationId: string, arrival: Date, departure: Date): Promise<number> {
+  const { capacity, counts } = await lotDayCounts(locationId, arrival, departure);
+  return peakOccupancyPct(counts, capacity);
+}
+
+/** Cars (non-cancelled bookings) of a lot on each stay day + the lot's capacity (0 = not set). */
+export async function lotDayCounts(locationId: string, arrival: Date, departure: Date): Promise<{ capacity: number; counts: number[] }> {
   const location = await db.location.findUnique({ where: { id: locationId }, select: { capacity: true } });
-  if (!location || location.capacity <= 0) return 0;
+  if (!location || location.capacity <= 0) return { capacity: 0, counts: [] };
   const keys = stayDayKeys(arrival, departure);
   const rows = await db.booking.findMany({
     where: {
@@ -165,7 +186,7 @@ export async function lotPeakOccupancy(locationId: string, arrival: Date, depart
     select: { arrivalAt: true, departureAt: true },
   });
   const counts = keys.map((k) => rows.filter((b) => berlinDateKey(b.arrivalAt) <= k && berlinDateKey(b.departureAt) >= k).length);
-  return peakOccupancyPct(counts, location.capacity);
+  return { capacity: location.capacity, counts };
 }
 
 /** Surcharge stored with a booking (0 for older bookings). */
@@ -212,7 +233,7 @@ export type BookingForPricing = {
   seatKind: number;
   seatBoost: number;
   oversize: boolean;
-  coupon: { code: string } | null;
+  coupon: { id: string; code: string } | null;
   extras: { extraId: string; quantity: number; priceCents: number }[];
   priceBreakdown?: unknown;
 };
@@ -239,6 +260,7 @@ export function recomputeStoredBooking(b: BookingForPricing): Promise<PricedBook
     keepExtraPrices: new Map(b.extras.map((e) => [e.extraId, e.priceCents])),
     allowInactive: true,
     fixedSurchargePct: storedSurchargePct(b.priceBreakdown),
+    existingCouponId: b.coupon?.id ?? null,
     now: b.createdAt,
   });
 }

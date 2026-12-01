@@ -1,7 +1,7 @@
 // Price surcharge by lot occupancy (Phase 7.3). Pure, unit-tested in tests/dynamic-pricing.test.ts.
 // Per brand: on/off + tiers "from X % occupancy → +Y % on the parking price". The occupancy that counts
 // is the HIGHEST occupancy of the rate's lot on any day of the stay (the new car not included).
-// Applied to website bookings only (staff set prices themselves); the surcharge is stored on the booking.
+// Applied to every new booking, website and staff (Fawaz 2026-12-01); stored on the booking and kept on edits.
 
 export type DynamicTier = { minPct: number; surchargePct: number };
 

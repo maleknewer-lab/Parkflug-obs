@@ -2,11 +2,12 @@
 // extras, then prices the trip with the SAME code path the admin uses (computeBookingPrice →
 // lib/pricing). Nothing price-related is ever taken from the browser. Creates no booking.
 import { db } from "@/lib/db";
-import { formatBerlin, type PriceResult } from "@/lib/pricing";
+import { berlinDateKey, dateColumnKey, formatBerlin, type PriceResult } from "@/lib/pricing";
+import { blockedMessage, LOT_FULL_MESSAGE, lotHasRoom } from "./availability";
 import { checkLeadTime } from "./rules";
 import { checkWindow, windowFullMessage, type Ride } from "./capacity";
 import { parseQuoteParams, type QuoteData } from "./quote";
-import { computeBookingPrice, type PricedExtra } from "./server";
+import { computeBookingPrice, lotDayCounts, type PricedExtra } from "./server";
 
 export async function loadPublicBrand(slug: string) {
   return db.brand.findFirst({
@@ -35,7 +36,7 @@ export async function loadPublicBrand(slug: string) {
         // Only rates that can actually be priced: active AND with a base price table
         where: { active: true, priceTables: { some: { seasonId: null } } },
         orderBy: { sort: "asc" },
-        select: { id: true, name: true, service: true, lotType: true, seatsEnabled: true },
+        select: { id: true, name: true, service: true, lotType: true, seatsEnabled: true, locationId: true },
       },
       extras: {
         where: { active: true },
@@ -90,6 +91,27 @@ export async function quoteForBrand(
       error: `Online-Buchungen sind frühestens ${brand.minLeadHours} Std. vor der Anreise möglich (früheste Anreise: ${formatBerlin(lead.earliestArrival)} Uhr). Bitte rufen Sie uns an, wenn es kurzfristiger sein muss.`,
     };
   }
+
+  // Blocked days (no drop-off / pickup) and a full lot refuse online bookings (Phase 7.2)
+  const arrKey = berlinDateKey(data.arrivalAt);
+  const depKey = berlinDateKey(data.departureAt);
+  const blocks = await db.blockedPeriod.findMany({
+    where: {
+      brandId: brand.id,
+      OR: [{ locationId: null }, { locationId: rate.locationId }],
+      startDate: { lte: new Date(`${depKey}T00:00:00Z`) },
+      endDate: { gte: new Date(`${arrKey}T00:00:00Z`) },
+    },
+  });
+  const blocked = blockedMessage(
+    blocks.map((b) => ({ locationId: b.locationId, start: dateColumnKey(b.startDate), end: dateColumnKey(b.endDate), reason: b.reason })),
+    arrKey,
+    depKey,
+    rate.locationId,
+  );
+  if (blocked) return { state: "error", error: blocked };
+  const lot = await lotDayCounts(rate.locationId, data.arrivalAt, data.departureAt);
+  if (!lotHasRoom(lot.counts, lot.capacity)) return { state: "error", error: LOT_FULL_MESSAGE };
 
   // Shuttle capacity per time window (Phase 7.2, only when the brand switched it on)
   if (rate.service === "SHUTTLE" && brand.shuttleCapEnabled) {

@@ -288,3 +288,18 @@ export function testMail(f: MailFooter, sender: string): Mail {
     html: layout("Test-E-Mail", `<p style="margin:0">${esc(line)}</p>`, f),
   };
 }
+
+// ───────── Offer / campaign (Phase 7.5) ─────────
+
+export type OfferMailData = { subject: string; body: string; bookUrl: string | null; unsubscribeUrl: string };
+
+/** Advertising e-mail of a campaign: the admin's text (placeholders already filled) + booking button + unsubscribe. */
+export function offerMail(d: OfferMailData, f: MailFooter): Mail {
+  const paras = d.body.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+  const optOut = "Sie möchten keine Angebote mehr erhalten? Dann können Sie hier jederzeit widersprechen:";
+  const html = `${paras.map((p) => `<p style="margin:0 0 12px">${esc(p).replace(/\n/g, "<br>")}</p>`).join("")}
+${d.bookUrl ? `<p style="margin:0 0 16px"><a href="${esc(d.bookUrl)}" style="display:inline-block;background:${C.primary};color:#f8f9fa;text-decoration:none;padding:10px 16px;border-radius:8px">Jetzt buchen</a></p>` : ""}
+<p style="margin:0;color:${C.muted};font-size:12px">${esc(optOut)} <a href="${esc(d.unsubscribeUrl)}" style="color:${C.muted}">Abmelden</a></p>`;
+  const text = [d.body, ...(d.bookUrl ? ["", `Jetzt buchen: ${d.bookUrl}`] : []), "", `${optOut} ${d.unsubscribeUrl}`].join("\n") + textFooter(f);
+  return { subject: d.subject, text, html: layout("Angebot", html, f) };
+}

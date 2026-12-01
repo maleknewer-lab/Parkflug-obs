@@ -1,4 +1,4 @@
-import { calendarDaysInclusive } from "./dates";
+import { berlinDateKey, calendarDaysInclusive } from "./dates";
 import {
   PricingError,
   type CouponInput,
@@ -152,6 +152,10 @@ export function calculatePrice(input: PriceInput): PriceResult {
   let discountLabel = "";
 
   if (input.coupon) {
+    const day = berlinDateKey(arrival);
+    if ((input.coupon.arrivalFrom && day < input.coupon.arrivalFrom) || (input.coupon.arrivalTo && day > input.coupon.arrivalTo)) {
+      throw new PricingError("COUPON_PERIOD", "Coupon is not valid for this arrival date");
+    }
     discountCents = couponDiscountCents(input.coupon, subtotalCents, now);
     discountSource = "coupon";
     discountLabel =

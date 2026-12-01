@@ -1,12 +1,12 @@
 import Link from "next/link";
-import { updateCapacityAction } from "@/app/actions/occupancy";
+import { createBlockedPeriodAction, deleteBlockedPeriodAction, updateCapacityAction } from "@/app/actions/occupancy";
 import { Message } from "../rates/ui";
 import { allowedBrandIds, requireOffice } from "@/lib/booking/auth";
 import { withContact } from "@/lib/booking/contact";
 import { db } from "@/lib/db";
 import { dailyOccupancy, occupancyPct } from "@/lib/occupancy";
 import { berlinDateKey } from "@/lib/pricing/dates";
-import { formatBerlin } from "@/lib/pricing";
+import { dateColumnKey, formatBerlin } from "@/lib/pricing";
 import { TRANSFER_LABEL } from "@/lib/transfers";
 import { berlinDayRange, shiftDay } from "@/lib/transfers/day";
 
@@ -27,7 +27,7 @@ export default async function OccupancyPage({ searchParams }: { searchParams: Pr
   const days = Array.from({ length: 30 }, (_, i) => shiftDay(today, i));
   const end = berlinDayRange(days[29])!.end;
 
-  const [stays, onLot, locations] = await Promise.all([
+  const [stays, onLot, locations, blocks, brands] = await Promise.all([
     db.booking.findMany({
       where: { ...brandWhere, status: "confirmed", transferStatus: { not: "departed" }, arrivalAt: { lt: end }, departureAt: { gte: berlinDayRange(today)!.start } },
       select: { arrivalAt: true, departureAt: true },
@@ -44,8 +44,15 @@ export default async function OccupancyPage({ searchParams }: { searchParams: Pr
         space: { select: { label: true } },
       },
     }),
-    db.location.findMany({ where: brandWhere, select: { id: true, name: true, capacity: true, brand: { select: { name: true } } }, orderBy: { name: "asc" } }),
+    db.location.findMany({ where: brandWhere, select: { id: true, name: true, capacity: true, brandId: true, brand: { select: { name: true } } }, orderBy: { name: "asc" } }),
+    db.blockedPeriod.findMany({
+      where: { ...brandWhere, endDate: { gte: new Date(`${today}T00:00:00Z`) } },
+      include: { brand: { select: { name: true } }, location: { select: { name: true } } },
+      orderBy: { startDate: "asc" },
+    }),
+    db.brand.findMany({ where: allowed === "all" ? {} : { id: { in: allowed } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);
+  const de = (d: Date) => dateColumnKey(d).split("-").reverse().join(".");
   const capacity = locations.reduce((s, l) => s + l.capacity, 0);
   const occ = dailyOccupancy(stays, days);
   const max = Math.max(capacity, ...occ.values(), 1);
@@ -108,6 +115,39 @@ export default async function OccupancyPage({ searchParams }: { searchParams: Pr
               ))}
             </div>
           </details>
+        )}
+      </section>
+
+      <section className="card pad ui-stack">
+        <div className="ui-sec-t" style={{ marginBottom: 0 }}>Gesperrte Tage</div>
+        <span className="ui-meta">An diesen Tagen ist online keine Anreise und keine Rückkehr buchbar (Parken über diese Tage geht). Mitarbeiter können trotzdem buchen. Ist ein Parkplatz voll (Stellplätze oben), wird online ebenfalls nicht mehr gebucht.</span>
+        {blocks.length === 0 && <span className="ui-meta">Keine gesperrten Tage.</span>}
+        {blocks.map((b) => (
+          <form key={b.id} action={deleteBlockedPeriodAction} className="ui-kv">
+            <input type="hidden" name="id" value={b.id} />
+            <span>
+              <b className="ui-mono">{b.startDate.getTime() === b.endDate.getTime() ? de(b.startDate) : `${de(b.startDate)} – ${de(b.endDate)}`}</b>
+              {" · "}{b.brand.name}{b.location ? ` · ${b.location.name}` : " · alle Parkplätze"}{b.reason ? ` · ${b.reason}` : ""}
+            </span>
+            {me.role === "admin" && <button className="btn soft sm" type="submit">Aufheben</button>}
+          </form>
+        ))}
+        {me.role === "admin" && (
+          <form action={createBlockedPeriodAction} className="ui-kgrid">
+            <label className="ui-field"><span>Marke</span>
+              <select className="ui-inp" name="brandId" required>{brands.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+            </label>
+            <label className="ui-field"><span>Parkplatz</span>
+              <select className="ui-inp" name="locationId" defaultValue="">
+                <option value="">Alle Parkplätze der Marke</option>
+                {locations.map((l) => <option key={l.id} value={l.id}>{l.brand.name} · {l.name}</option>)}
+              </select>
+            </label>
+            <label className="ui-field"><span>Von</span><input className="ui-inp" type="date" name="from" required /></label>
+            <label className="ui-field"><span>Bis (leer = ein Tag)</span><input className="ui-inp" type="date" name="to" /></label>
+            <label className="ui-field"><span>Grund (optional)</span><input className="ui-inp" name="reason" maxLength={80} placeholder="z. B. Betriebsferien" /></label>
+            <div><button className="btn" type="submit">Tage sperren</button></div>
+          </form>
         )}
       </section>
 

@@ -19,6 +19,7 @@ import { cancellationNote, helloWorldPayload, templateBody, templatePayload, toW
 import {
   bookingConfirmationMail,
   arrivalReminderMail,
+  offerMail,
   reviewMail,
   cancellationMail,
   handoverMail,
@@ -75,6 +76,7 @@ async function deliver(args: {
   bypassMode?: boolean; // admin test e-mail to an address typed by hand
   redact?: string; // secret (e.g. a password link) that must not be stored in the Message log
   headers?: Record<string, string>; // e.g. List-Unsubscribe
+  campaignId?: string | null;
 }): Promise<SendResult> {
   const channel: MessageChannel = "EMAIL";
   const to = (args.to ?? "").trim();
@@ -114,6 +116,7 @@ async function deliver(args: {
         customerId: args.customerId ?? null,
         invoiceId: args.invoiceId ?? null,
         userId: args.userId ?? null,
+        campaignId: args.campaignId ?? null,
       },
       select: { id: true },
     });
@@ -720,3 +723,33 @@ export async function sendTestEmail(brandId: string, to: string, userId: string)
 
 export const SEND_RESULT_TEXT = (r: SendResult, what: string) =>
   r.status === "sent" ? `${what} gesendet` : r.status === "skipped" ? `${what} nicht gesendet: ${r.reason}` : `${what} fehlgeschlagen: ${r.reason}`;
+
+// ───────── Campaigns "Angebote senden" (Phase 7.5) ─────────
+
+/** E-mail of one campaign to one customer (or a test to the admin: bypassMode, no campaign row link). */
+export async function sendOfferEmail(args: {
+  brand: BrandForMail & { slug: string };
+  to: string;
+  subject: string;
+  body: string;
+  customerId: string | null;
+  campaignId: string | null;
+  userId?: string | null;
+  test?: boolean;
+}): Promise<SendResult> {
+  const secret = process.env.AUTH_SECRET;
+  const base = await appBaseUrl();
+  if (!secret || !base) return { status: "failed", reason: "AUTH_SECRET oder App-Adresse fehlt (Abmeldelink)" };
+  const unsub = args.customerId ? unsubscribeUrl(base, args.customerId, secret) : `${base}/unsubscribe/test`;
+  return deliver({
+    brand: args.brand,
+    kind: args.test ? "campaign_test" : "campaign",
+    to: args.to,
+    customerId: args.customerId,
+    campaignId: args.campaignId,
+    userId: args.userId ?? null,
+    bypassMode: !!args.test,
+    headers: { "List-Unsubscribe": `<${unsub}>` },
+    build: (footer) => offerMail({ subject: args.subject, body: args.body, bookUrl: `${base}/book/${args.brand.slug}`, unsubscribeUrl: unsub }, footer),
+  });
+}

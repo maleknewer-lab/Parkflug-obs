@@ -123,3 +123,5 @@ textarea.ui-inp { min-height: 88px; resize: vertical; line-height: 1.45; }
 .ui-confirm { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .ui-confirm[open] > summary { opacity: .6; }
 .ui-tier { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ui-preview { border: 1px solid var(--line, #dfe3e8); border-radius: 12px; padding: 14px; margin-top: 8px; background: var(--surface, #f8f9fa); }
+.ui-preview p { white-space: pre-line; margin: 8px 0; }
