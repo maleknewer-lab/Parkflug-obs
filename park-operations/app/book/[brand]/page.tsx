@@ -5,6 +5,7 @@ import { methodsFor } from "@/lib/payments/methods";
 import { ONLINE_HINT, onlineStatus } from "@/lib/payments/status";
 import { toBerlinLocalInput } from "@/lib/pricing";
 import { optionalStaff } from "@/lib/staff-optional";
+import { parsePrefill } from "@/lib/booking/website-form";
 import { LegalFooter } from "@/app/book/_components/legal-footer";
 import { BookingForm } from "./booking-form";
 
@@ -16,8 +17,15 @@ export const dynamic = "force-dynamic";
 
 const DAY = 86_400_000;
 
-export default async function PublicBookingPage({ params }: { params: Promise<{ brand: string }> }) {
+export default async function PublicBookingPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ brand: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { brand: slug } = await params;
+  const sp = await searchParams;
   const brand = await loadPublicBrand(slug);
   if (!brand) notFound();
 
@@ -26,6 +34,8 @@ export default async function PublicBookingPage({ params }: { params: Promise<{ 
 
   const now = Date.now();
   const dayOf = (n: number) => toBerlinLocalInput(new Date(now + n * DAY)).slice(0, 10);
+  // Travel dates from the booking form on the brand's website (?arr=&arrTime=&dep=&depTime=)
+  const defaults = parsePrefill(sp, { arrDate: dayOf(5), depDate: dayOf(12), arrTime: "06:30", depTime: "18:00" }, dayOf(0));
 
   return (
     <main className="pub-wrap">
@@ -48,7 +58,7 @@ export default async function PublicBookingPage({ params }: { params: Promise<{ 
           checkoutKey={crypto.randomUUID()}
           termsUrl={brand.termsUrl}
           privacyUrl={brand.privacyUrl}
-          defaults={{ arrDate: dayOf(5), depDate: dayOf(12), arrTime: "06:30", depTime: "18:00" }}
+          defaults={defaults}
         />
       )}
 

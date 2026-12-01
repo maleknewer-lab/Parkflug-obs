@@ -18,6 +18,7 @@ import { breakdownJson, computeBookingPrice, recomputeStoredBooking } from "@/li
 import { manualPriceOf } from "@/lib/booking/values";
 import { db } from "@/lib/db";
 import { syncBookingInvoice } from "@/lib/invoices/server";
+import { sendCancellationEmail } from "@/lib/notifications/server";
 import { refundOnline, releasePendingPayments } from "@/lib/payments/refund";
 import { priceDifference } from "@/lib/pricing";
 import { formatEuro } from "@/lib/rates/form";
@@ -376,7 +377,16 @@ export async function cancelBookingAction(fd: FormData) {
     ...(reason ? { reason: { from: null, to: reason } } : {}),
   });
   // Free cancellation: nothing is owed any more → an existing invoice gets its Stornorechnung
-  if (free) await syncBookingInvoice(id, me.id, { onlyStorno: true });
+  const inv = free ? await syncBookingInvoice(id, me.id, { onlyStorno: true }) : null;
+  // "Kunde per E-Mail informieren" (ticked by default)
+  if (fd.get("notify") === "on") {
+    await sendCancellationEmail(id, {
+      userId: me.id,
+      refundedCents: refund.refundedCents,
+      refundPending: manualCents > 0,
+      stornoNumbers: inv?.numbers ?? [],
+    });
+  }
 
   const refundNote = !online
     ? ""

@@ -19,6 +19,7 @@ import { methodsFor, parsePaymentChoice, stripeTypesFor } from "@/lib/payments/m
 import { onlineStatus } from "@/lib/payments/status";
 import { MIN_ONLINE_CENTS } from "@/lib/payments/rules";
 import { hitClient, TOO_MANY } from "@/lib/security/rate-limit";
+import { sendBookingConfirmation } from "@/lib/notifications/server";
 import { cancelPaymentIntent, createPaymentIntent, StripeApiError, type StripeIntent } from "@/lib/stripe/client";
 
 export type CheckoutState = { error?: string; values?: Record<string, string> };
@@ -208,6 +209,9 @@ async function createPublicBookingInner(fd: FormData): Promise<CheckoutState> {
       },
     });
     target = nextPath(brand.slug, booking.code, online, booking.status);
+    // Cash bookings are confirmed at once → confirmation e-mail now (online: when the payment arrives).
+    // Never throws; the brand's test mode decides whether it really goes out.
+    if (booking.status === "confirmed") await sendBookingConfirmation(booking.id);
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
       // Two submits with the same key at the same moment: the second one lands here

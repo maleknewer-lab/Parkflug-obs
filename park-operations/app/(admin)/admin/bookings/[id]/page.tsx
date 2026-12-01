@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { applyPriceAction, cancelBookingAction, updateBookingAction } from "@/app/actions/bookings";
 import { createInvoiceAction, stornoInvoiceAction } from "@/app/actions/invoices";
+import { sendConfirmationAction, sendInvoiceAction } from "@/app/actions/messages";
 import { cancellationPolicy } from "@/lib/booking";
 import { allowedBrandIds, brandAllowed, requireOffice } from "@/lib/booking/auth";
 import { recomputeStoredBooking } from "@/lib/booking/server";
@@ -17,6 +18,14 @@ const STATUS = { unconfirmed: "Unbestätigt", confirmed: "Bestätigt", cancelled
 const STATUS_CHIP = { unconfirmed: "amber", confirmed: "ok", cancelled: "warn" } as const;
 const SOURCE = { WEBSITE: "Website", PHONE: "Telefon / WhatsApp", PARTNER_PORTAL: "Partner-Portal", XPARK: "X-Park" } as const;
 const PAY = { CASH: "Bar", EC: "EC-Karte", ONLINE: "Online (Stripe)", PARTNER: "Partner" } as const;
+
+const MESSAGE_KIND: Record<string, string> = {
+  booking_confirmation: "Buchungsbestätigung",
+  booking_update: "Aktualisierte Bestätigung",
+  invoice: "Rechnung",
+  cancellation: "Stornierung",
+};
+const MESSAGE_STATUS: Record<string, string> = { sent: "gesendet", skipped: "nicht gesendet", failed: "Fehler", queued: "wartet" };
 
 type Breakdown = { lines?: { label: string; quantity: number; totalCents: number }[] } | null;
 
@@ -63,6 +72,13 @@ export default async function BookingPage({
       ).map((i) => ({ ...i, hasStorno: i.storno !== null }))
     : [];
   const currentInvoice = activeInvoice(invoices);
+  // E-mails of this booking (invoice e-mails only for the admin)
+  const messages = await db.message.findMany({
+    where: { bookingId: b.id, ...(isAdmin ? {} : { kind: { not: "invoice" } }) },
+    orderBy: { createdAt: "desc" },
+    take: 20,
+    select: { id: true, kind: true, to: true, status: true, error: true, createdAt: true },
+  });
   const invoiceBlocked = manualCreateError(b, invoices);
 
   const cancelled = b.status === "cancelled";
@@ -184,7 +200,12 @@ export default async function BookingPage({
                   <span className={`ui-chip ${chip}`}>{INVOICE_STATUS_LABEL[st]}</span>{" "}
                   <span className="ui-price">{formatEuro(i.grossCents)} €</span>{" "}
                   <a className="btn soft sm" href={`/api/invoices/${i.id}/pdf`} target="_blank" rel="noopener">Ansehen</a>{" "}
-                  <a className="btn soft sm" href={`/api/invoices/${i.id}/pdf?download=1`}>PDF</a>
+                  <a className="btn soft sm" href={`/api/invoices/${i.id}/pdf?download=1`}>PDF</a>{" "}
+                  <form action={sendInvoiceAction} style={{ display: "inline" }}>
+                    <input type="hidden" name="invoiceId" value={i.id} />
+                    <button className="btn soft sm" type="submit">{i.sentAt ? "Erneut senden" : "Senden"}</button>
+                  </form>
+                  {i.sentAt && <span className="ui-meta"> · gesendet {formatBerlin(i.sentAt)}</span>}
                 </span>
               </div>
             );
@@ -209,7 +230,7 @@ export default async function BookingPage({
               </form>
             </details>
           )}
-          <span className="ui-meta">Alle Rechnungen: <Link href="/admin/invoices">Rechnungen</Link>. Versand per E-Mail folgt mit Phase 6.</span>
+          <span className="ui-meta">Alle Rechnungen: <Link href="/admin/invoices">Rechnungen</Link>.</span>
         </section>
       )}
 
@@ -247,6 +268,36 @@ export default async function BookingPage({
           )}
         </section>
       )}
+
+      <section className="card pad ui-stack" style={{ gap: 8 }}>
+        <div className="ui-sec-t">E-Mails an den Kunden</div>
+        {b.status === "confirmed" ? (
+          <form action={sendConfirmationAction}>
+            <input type="hidden" name="id" value={b.id} />
+            <button className="btn" type="submit">
+              {messages.some((m) => m.status === "sent" && (m.kind === "booking_confirmation" || m.kind === "booking_update"))
+                ? "Aktualisierte Bestätigung senden"
+                : "Buchungsbestätigung senden"}
+            </button>
+          </form>
+        ) : (
+          <span className="ui-meta">Eine Buchungsbestätigung gibt es nur für bestätigte Buchungen.</span>
+        )}
+        {messages.length === 0 && <span className="ui-meta">Noch keine E-Mails.</span>}
+        {messages.map((m) => (
+          <div key={m.id} className="ui-kv">
+            <span>
+              {MESSAGE_KIND[m.kind ?? ""] ?? m.kind} · {m.to}
+              {m.error ? <span className="ui-meta"> · {m.error}</span> : null}
+            </span>
+            <span>
+              <span className={`ui-chip ${m.status === "sent" ? "ok" : m.status === "failed" ? "warn" : "amber"}`}>{MESSAGE_STATUS[m.status] ?? m.status}</span>{" "}
+              <span className="ui-meta">{formatBerlin(m.createdAt)}</span>
+            </span>
+          </div>
+        ))}
+        <span className="ui-meta">Ob E-Mails wirklich an Kunden gehen, steuert der Versandmodus der Marke (Tarife &amp; Preise → Nachrichten).</span>
+      </section>
 
       <section className="card pad ui-stack" style={{ gap: 8 }}>
         <div className="ui-sec-t">Notizen</div>
@@ -291,6 +342,7 @@ export default async function BookingPage({
                   : `Die Frist ist abgelaufen (${formatBerlin(policy.deadline)}): voller Preis, keine Erstattung.`}
               </span>
               {!policy.free && <Check label="Kulanz: trotzdem kostenlos stornieren" name="waive" checked={false} />}
+              <Check label="Kunde per E-Mail informieren" name="notify" checked={true} />
               <Field text label="Grund (optional)" name="reason" />
               <div><button className="btn" type="submit">Jetzt stornieren</button></div>
             </form>

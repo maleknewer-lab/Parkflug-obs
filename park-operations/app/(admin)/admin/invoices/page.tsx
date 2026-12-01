@@ -16,6 +16,8 @@ import { germanDate } from "@/lib/invoices/pdf";
 import { requireRole } from "@/lib/session";
 import { formatEuro } from "@/lib/rates/form";
 import { Pager } from "../bookings/pager";
+import { sendInvoiceAction } from "@/app/actions/messages";
+import { Message } from "../rates/ui";
 
 const TABS: [string, string][] = [["", "Alle"], ["paid", "Bezahlt"], ["open", "Offen"], ["cancelled", "Storniert"], ["storno", "Stornorechnungen"]];
 const CHIP = { paid: "ok", open: "amber", cancelled: "warn", storno: "warn" } as const;
@@ -60,6 +62,9 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
     const s = qs.toString();
     return s ? `/admin/invoices?${s}` : "/admin/invoices";
   };
+  const one = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : undefined);
+  const tab = tabHref(f.status ?? "");
+  const here = f.page > 1 ? `${tab}${tab.includes("?") ? "&" : "?"}page=${f.page}` : tab; // "Senden" comes back here
 
   return (
     <div className="page">
@@ -76,6 +81,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
           </a>
         )}
       </div>
+      <Message saved={one("saved")} error={one("error")} />
 
       <div className="kpis">
         <div className="card kpi hero">
@@ -166,7 +172,14 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                   <td className="r ui-price">{formatEuro(i.grossCents)} €</td>
                   <td style={{ whiteSpace: "nowrap" }}>
                     <a className="btn soft sm" href={`/api/invoices/${i.id}/pdf`} target="_blank" rel="noopener">Ansehen</a>{" "}
-                    <a className="btn soft sm" href={`/api/invoices/${i.id}/pdf?download=1`}>PDF</a>
+                    <a className="btn soft sm" href={`/api/invoices/${i.id}/pdf?download=1`}>PDF</a>{" "}
+                    <form action={sendInvoiceAction} style={{ display: "inline" }}>
+                      <input type="hidden" name="invoiceId" value={i.id} />
+                      <input type="hidden" name="returnTo" value={here} />
+                      <button className="btn soft sm" type="submit" title={i.sentAt ? `gesendet ${germanDate(i.sentAt)}` : undefined}>
+                        {i.sentAt ? "✓ Erneut senden" : "Senden"}
+                      </button>
+                    </form>
                   </td>
                 </tr>
               );

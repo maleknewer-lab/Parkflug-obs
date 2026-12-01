@@ -11,6 +11,7 @@ import { isValidBookingCode, normalizeBookingCode } from "@/lib/booking/code";
 import { CUSTOMER_CANCEL_TEXT, customerCancelDecision, sameEmail } from "@/lib/booking/customer-cancel";
 import { db } from "@/lib/db";
 import { syncBookingInvoice } from "@/lib/invoices/server";
+import { sendCancellationEmail } from "@/lib/notifications/server";
 import { refundOnline } from "@/lib/payments/refund";
 import { totalRefundable } from "@/lib/payments/refund-rules";
 import { hit, hitClient, TOO_MANY } from "@/lib/security/rate-limit";
@@ -79,7 +80,12 @@ async function cancelInner(fd: FormData): Promise<ManageState> {
     },
   });
   // Free cancellation: an existing invoice gets its Stornorechnung
-  await syncBookingInvoice(booking.id, null, { onlyStorno: true });
+  const inv = await syncBookingInvoice(booking.id, null, { onlyStorno: true });
+  await sendCancellationEmail(booking.id, {
+    refundedCents: refund.refundedCents,
+    refundPending: manualCents > 0,
+    stornoNumbers: inv.numbers,
+  });
 
   redirect(`/book/${slug}/manage/${code}?cancelled=${manualCents > 0 ? "manual" : "1"}`);
 }

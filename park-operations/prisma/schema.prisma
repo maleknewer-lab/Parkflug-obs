@@ -81,6 +81,16 @@ enum CashEntryKind {
 enum MessageChannel {
   EMAIL
   SMS
+  WHATSAPP
+}
+
+// Who may receive messages of a brand (Phase 6). TEST = only the brand's test recipients (used while
+// ParkingPro still sends to the customers), LIVE = every customer (only when the server allows it:
+// env MESSAGES_ALLOW_LIVE=1), OFF = nothing is sent.
+enum MessageMode {
+  OFF
+  TEST
+  LIVE
 }
 
 // ───────── Companies (legal entities) ─────────
@@ -159,6 +169,9 @@ model Brand {
   emailFromAddress String?
   emailReplyTo     String?
   smsSenderName    String?
+  contactPhone     String? // phone number printed in messages (and later the WhatsApp number); falls back to Company.phone
+  messageMode      MessageMode @default(TEST)
+  testRecipients   String? // e-mail addresses / phone numbers that receive messages in TEST mode (comma or line separated)
 
   // Online booking: unpaid online bookings are cancelled after this many minutes (used from PR 2b)
   unpaidHoldMinutes Int @default(30)
@@ -550,19 +563,29 @@ model CashClosing {
 }
 
 // ───────── Messages, staff, attendance, audit ─────────
+// Log of every e-mail / WhatsApp / SMS (Phase 6). status: queued | sent | failed | skipped
 model Message {
   id         String @id @default(cuid())
   channel    MessageChannel
+  kind       String? // booking_confirmation | booking_update | invoice | cancellation | test
   to         String
   subject    String?
   body       String
   status     String @default("queued")
+  error      String? // why it failed or was skipped
+  providerId String? // message id from the SMTP server / provider
+  brandId    String?
   bookingId  String?
   booking    Booking?  @relation(fields: [bookingId], references: [id])
   customerId String?
   customer   Customer? @relation(fields: [customerId], references: [id])
+  invoiceId  String?
+  userId     String? // staff member who sent it by hand (null = automatic)
   sentAt     DateTime?
   createdAt  DateTime @default(now())
+
+  @@index([bookingId])
+  @@index([createdAt])
 }
 
 model User {

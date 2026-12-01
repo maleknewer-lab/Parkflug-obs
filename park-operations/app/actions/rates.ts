@@ -10,6 +10,8 @@ import { diffFields } from "@/lib/booking";
 import { parseOptionalHttpsUrl } from "@/lib/booking/legal-links";
 import { parseOptionalEmail, parseSenderName, parseSmsSender } from "@/lib/brand/sender";
 import { parseStatementDescriptor } from "@/lib/payments/rules";
+import { cleanTestRecipients, parseContactPhone } from "@/lib/notifications/rules";
+import { SEND_RESULT_TEXT, sendTestEmail } from "@/lib/notifications/server";
 import { db } from "@/lib/db";
 import {
   parseEuro,
@@ -156,6 +158,8 @@ export async function updateBrandPaymentSenderAction(fd: FormData) {
   if (replyTo === undefined) back(listFor(fd), "error", `${brand.name}: Antwort-E-Mail ungültig`);
   const sms = parseSmsSender(text(fd, "smsSenderName"));
   if (sms === undefined) back(listFor(fd), "error", `${brand.name}: SMS-Absender: 3–11 Buchstaben/Ziffern ohne Leerzeichen (mind. ein Buchstabe)`);
+  const phone = parseContactPhone(text(fd, "contactPhone"));
+  if (phone === undefined) back(listFor(fd), "error", `${brand.name}: Telefonnummer ungültig`);
 
   const next = {
     paymentAccountId: accountId === "" ? null : accountId,
@@ -164,11 +168,40 @@ export async function updateBrandPaymentSenderAction(fd: FormData) {
     emailFromAddress: fromAddress as string | null,
     emailReplyTo: replyTo as string | null,
     smsSenderName: sms as string | null,
+    contactPhone: phone as string | null,
   };
   const changes = diffFields(brand, next, Object.keys(next) as (keyof typeof next)[]);
   await db.brand.update({ where: { id }, data: next });
   await log(me.id, "Brand", id, "update_payment_sender", changes);
   back(listFor(fd), "saved", `${brand.name}: Zahlung & Absender gespeichert`);
+}
+
+// ───────── Brand: messages (Phase 6) ─────────
+// Who receives the brand's messages: OFF / TEST (only the test recipients) / LIVE (every customer; the
+// server must also allow it with MESSAGES_ALLOW_LIVE=1).
+export async function updateBrandMessagingAction(fd: FormData) {
+  const me = await requireRole("admin");
+  const id = text(fd, "id");
+  const brand = await db.brand.findUnique({ where: { id } });
+  if (!brand) back(listFor(fd), "error", "Marke nicht gefunden");
+  const mode = text(fd, "messageMode");
+  if (mode !== "OFF" && mode !== "TEST" && mode !== "LIVE") back(listFor(fd), "error", `${brand.name}: Versandmodus ungültig`);
+  const list = cleanTestRecipients(String(fd.get("testRecipients") ?? ""));
+  if (!list.ok) back(listFor(fd), "error", `${brand.name}: ${list.error}`);
+  const next = { messageMode: mode as "OFF" | "TEST" | "LIVE", testRecipients: list.value };
+  const changes = diffFields(brand, next, Object.keys(next) as (keyof typeof next)[]);
+  await db.brand.update({ where: { id }, data: next });
+  await log(me.id, "Brand", id, "update_messaging", changes);
+  back(listFor(fd), "saved", `${brand.name}: Nachrichten gespeichert`);
+}
+
+export async function sendTestEmailAction(fd: FormData) {
+  const me = await requireRole("admin");
+  const id = text(fd, "id");
+  const to = parseOptionalEmail(text(fd, "to"));
+  if (!to) back(listFor(fd), "error", "Bitte eine gültige E-Mail-Adresse für die Test-E-Mail eingeben");
+  const r = await sendTestEmail(id, to, me.id);
+  back(listFor(fd), r.status === "sent" ? "saved" : "error", SEND_RESULT_TEXT(r, `Test-E-Mail an ${to}`));
 }
 
 // ───────── Rates ─────────
