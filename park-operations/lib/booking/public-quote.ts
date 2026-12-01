@@ -22,6 +22,7 @@ export async function loadPublicBrand(slug: string) {
       minLeadHours: true,
       freeCancelHours: true,
       whatsappEnabled: true,
+      company: { select: { smallBusiness: true } },
       whatsappPhoneNumberId: true,
       seatsEnabled: true,
       statementDescriptor: true,

@@ -8,6 +8,7 @@ import { pollFlights } from "@/lib/flights/server";
 import { onFlightsLanded } from "@/lib/notifications/landing";
 import { sendArrivalReminders, sendReviewRequests } from "@/lib/notifications/server";
 import { cronAuthorized } from "@/lib/security/cron-auth";
+import { closeStaleShifts } from "@/lib/shifts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,7 +21,8 @@ async function run(req: Request) {
   const landedMessages = await onFlightsLanded(flights.landed);
   const reminders = await sendArrivalReminders();
   const reviews = await sendReviewRequests();
-  return Response.json({ flights, landedMessages, reminders, reviews });
+  const closedShifts = await closeStaleShifts();
+  return Response.json({ flights, landedMessages, reminders, reviews, closedShifts });
 }
 
 export const GET = run;

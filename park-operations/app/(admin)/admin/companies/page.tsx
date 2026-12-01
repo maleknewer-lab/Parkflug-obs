@@ -18,6 +18,7 @@ type CompanyRow = {
   bic: string | null;
   invoiceFooter: string | null;
   invoicePrefix: string | null;
+  smallBusiness: boolean;
 };
 
 function CompanyFields({ c, prefixLocked }: { c?: CompanyRow; prefixLocked?: boolean }) {
@@ -43,6 +44,7 @@ function CompanyFields({ c, prefixLocked }: { c?: CompanyRow; prefixLocked?: boo
       </div>
       <TextArea label="Anschrift" name="address" defaultValue={c?.address} hint="Straße, PLZ Ort – eine Zeile pro Zeile auf der Rechnung" />
       <TextArea label="Fußzeile der Rechnung (optional)" name="invoiceFooter" defaultValue={c?.invoiceFooter} hint="z. B. Inhaber, Handelsregister, Geschäftsführer" rows={2} />
+      <Check label="Kleinunternehmer (§ 19 UStG): Rechnungen ohne MwSt. mit Hinweis „Umsatzsteuerfreie Leistungen gemäß § 19 UStG“" name="smallBusiness" checked={c?.smallBusiness ?? false} />
     </>
   );
 }

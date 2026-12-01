@@ -4,6 +4,7 @@ import { isValidBookingCode, normalizeBookingCode } from "@/lib/booking/code";
 import { db } from "@/lib/db";
 import { formatBerlin } from "@/lib/pricing";
 import { formatEuro } from "@/lib/rates/form";
+import { totalLabel } from "@/lib/invoices/rules";
 import { hitClient, TOO_MANY } from "@/lib/security/rate-limit";
 import { LegalFooter } from "@/app/book/_components/legal-footer";
 import { AutoRefresh } from "./auto-refresh";
@@ -46,7 +47,7 @@ export default async function BookedPage({ params }: { params: Promise<{ brand: 
       paymentMethod: true,
       paid: true,
       rate: { select: { name: true } },
-      brand: { select: { name: true, impressumUrl: true, privacyUrl: true, termsUrl: true } },
+      brand: { select: { name: true, impressumUrl: true, privacyUrl: true, termsUrl: true, company: { select: { smallBusiness: true } } } },
     },
   });
   } catch (e) {
@@ -101,7 +102,7 @@ export default async function BookedPage({ params }: { params: Promise<{ brand: 
           <span>Anreise: {formatBerlin(booking.arrivalAt)} Uhr</span>
           <span>Abreise: {formatBerlin(booking.departureAt)} Uhr</span>
           <span>{persons} {persons === 1 ? "Person" : "Personen"}</span>
-          <span>Gesamtpreis (inkl. MwSt.): {formatEuro(booking.priceCents)} €</span>
+          <span>{totalLabel("Gesamtpreis", booking.brand.company?.smallBusiness)}: {formatEuro(booking.priceCents)} €</span>
           {booking.paymentMethod === "CASH" && <span>Zahlung: Barzahlung bei Ankunft</span>}
           {online && booking.paid && <span>Zahlung: online bezahlt</span>}
         </div>

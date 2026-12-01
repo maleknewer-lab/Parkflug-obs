@@ -6,6 +6,7 @@ import {
   buildBookingWhere,
   parseListParams,
 } from "@/lib/booking/list";
+import { withContact } from "@/lib/booking/contact";
 import { db } from "@/lib/db";
 import { formatBerlin } from "@/lib/pricing";
 import { formatEuro } from "@/lib/rates/form";
@@ -163,7 +164,7 @@ export default async function BookingsPage({
             {rows.length === 0 && (
               <tr><td colSpan={7} className="ui-meta" style={{ padding: 18 }}>Keine Buchungen gefunden.</td></tr>
             )}
-            {rows.map((b) => (
+            {rows.map(withContact).map((b) => (
               <tr key={b.id} className={b.status === "cancelled" ? "ui-dim" : ""}>
                 <td>
                   <Link className="open ui-code" href={`/admin/bookings/${b.id}`}>{b.code}</Link>

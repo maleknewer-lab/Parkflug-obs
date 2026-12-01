@@ -110,6 +110,8 @@ model Company {
   invoiceFooter String? // free text at the bottom of every invoice (e.g. Handelsregister, Geschäftsführer)
   // Short code in front of the invoice number: PG → PG-2026-000001. Unique, locked once invoices exist.
   invoicePrefix String? @unique
+  // Kleinunternehmer (§ 19 UStG): invoices without VAT and with the note "Umsatzsteuerfreie Leistungen gemäß § 19 UStG"
+  smallBusiness Boolean @default(false)
   active  Boolean @default(true)
   createdAt DateTime @default(now())
 
@@ -437,6 +439,11 @@ model Booking {
   @@index([brandId, departureAt])
   @@index([plate])
   @@index([status])
+  // Contact typed with THIS booking when it differs from the customer record (a website visitor never
+  // overwrites an existing customer, but the booking must keep the name/phone that were typed). null = same.
+  contactFirstName String?
+  contactLastName  String?
+  contactPhone     String?
   // WhatsApp booking messages (Phase 6.3): only with the customer's consent for THIS booking and to the
   // number typed / confirmed with it (not marketing — that is Customer.smsOptInAt)
   whatsappPhone    String?

@@ -70,9 +70,12 @@ textarea.ui-inp { min-height: 88px; resize: vertical; line-height: 1.45; }
 
 /* Step forms (numbered sections like the booking form of the prototype) */
 .ui-steps { counter-reset: step; display: flex; flex-direction: column; gap: 22px; }
-.ui-step-h { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 700; margin-bottom: 12px; }
-.ui-step-h::before { counter-increment: step; content: counter(step); width: 28px; height: 28px; border-radius: 9px; flex: none;
+.ui-step-h { counter-increment: step; display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 700; margin-bottom: 12px; }
+.ui-step-h::before { content: counter(step); width: 28px; height: 28px; border-radius: 9px; flex: none;
   background: var(--brand-soft, #e6eaf2); color: var(--brand, #2f4a7d); display: grid; place-items: center; font-size: 13px; font-weight: 800; }
+.ui-step-h:has(.ui-step-n)::before { display: none; }
+.ui-step-n { width: 28px; height: 28px; border-radius: 9px; flex: none; background: var(--brand-soft, #e6eaf2); color: var(--brand, #2f4a7d);
+  display: grid; place-items: center; font-size: 13px; font-weight: 800; }
 .ui-ratecards { display: grid; gap: 10px; }
 .ui-ratecard { display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center; border: 1.5px solid var(--line, #dfe3e8);
   border-radius: 16px; padding: 14px; background: var(--surface, #f8f9fa); text-decoration: none; color: inherit; min-height: 64px; }
@@ -98,3 +101,10 @@ textarea.ui-inp { min-height: 88px; resize: vertical; line-height: 1.45; }
 .ui-bar-fill { height: 100%; border-radius: 99px; background: var(--brand, #2f4a7d); }
 .ui-bar-btns { display: flex; gap: 10px; align-self: end; }
 .ui-bar > .ui-field { min-width: 150px; }
+/* Belegung: 30-day occupancy bars + capacity line */
+.occ-chart svg { width: 100%; height: 170px; display: block; }
+.occ-bar { fill: var(--brand, #2f4a7d); opacity: .85; }
+.occ-bar.high { fill: var(--amber, #a07a3e); }
+.occ-bar.full { fill: var(--red, #c4534f); }
+.occ-cap { stroke: var(--muted, #6b7380); stroke-dasharray: 4 4; stroke-width: 1; }
+.occ-lbl { fill: var(--muted, #6b7380); font-size: 10px; text-anchor: middle; }

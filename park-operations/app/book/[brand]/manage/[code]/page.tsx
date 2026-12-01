@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { totalRefundable } from "@/lib/payments/refund-rules";
 import { formatBerlin } from "@/lib/pricing";
 import { formatEuro } from "@/lib/rates/form";
+import { totalLabel } from "@/lib/invoices/rules";
 import { hitClient, TOO_MANY } from "@/lib/security/rate-limit";
 import { LegalFooter } from "@/app/book/_components/legal-footer";
 import { CancelForm } from "./cancel-form";
@@ -55,7 +56,7 @@ export default async function ManageBookingPage({
       paid: true,
       rate: { select: { name: true } },
       payments: true,
-      brand: { select: { freeCancelHours: true, impressumUrl: true, privacyUrl: true, termsUrl: true } },
+      brand: { select: { freeCancelHours: true, impressumUrl: true, privacyUrl: true, termsUrl: true, company: { select: { smallBusiness: true } } } },
     },
   });
   if (!booking) notFound();
@@ -99,7 +100,7 @@ export default async function ManageBookingPage({
           <span>Anreise: {formatBerlin(booking.arrivalAt)} Uhr</span>
           <span>Abreise: {formatBerlin(booking.departureAt)} Uhr</span>
           <span>{persons} {persons === 1 ? "Person" : "Personen"}</span>
-          <span>Gesamtpreis (inkl. MwSt.): {formatEuro(booking.priceCents)} €</span>
+          <span>{totalLabel("Gesamtpreis", booking.brand.company?.smallBusiness)}: {formatEuro(booking.priceCents)} €</span>
           {booking.paymentMethod === "CASH" && <span>Zahlung: Barzahlung bei Ankunft</span>}
           {booking.paymentMethod === "ONLINE" && booking.paid && <span>Zahlung: online bezahlt</span>}
           {refunded > 0 && <span>Erstattet: {formatEuro(refunded)} €</span>}

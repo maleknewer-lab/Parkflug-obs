@@ -4,6 +4,7 @@
 import type { MessageChannel, Prisma } from "@prisma/client";
 import { appBaseUrl } from "@/lib/app-url";
 import { cancellationPolicy } from "@/lib/booking";
+import { withContact } from "@/lib/booking/contact";
 import { db } from "@/lib/db";
 import { activeInvoice } from "@/lib/invoices";
 import { invoiceFileName, renderInvoicePdf } from "@/lib/invoices/pdf";
@@ -277,7 +278,7 @@ export async function sendArrivalReminders(now = new Date(), limit = 50): Promis
     take: limit,
   });
   let sent = 0;
-  for (const b of rows) {
+  for (const b of rows.map(withContact)) {
     if (b.arrivalAt.getTime() - b.createdAt.getTime() < 24 * 3_600_000) continue; // booked shortly before: no reminder
     const contact = contactOf({ brand: b.brand, company: b.brand.company }) ?? b.brand.name;
     let r: SendResult;
@@ -342,7 +343,7 @@ export async function sendReviewRequests(now = new Date(), limit = 50): Promise<
     take: 200,
   });
   let sent = 0;
-  for (const b of rows) {
+  for (const b of rows.map(withContact)) {
     if (sent >= limit) break;
     const out = b.activity[0]?.createdAt;
     if (!out || !b.brand.reviewUrl || !reviewDue(out, b.brand.reviewDelayHours, now)) continue;
@@ -400,7 +401,8 @@ function paymentText(b: { paid: boolean; paymentMethod: string | null }): string
  */
 export async function sendBookingConfirmation(bookingId: string, opts: { userId?: string | null; attachInvoice?: boolean } = {}): Promise<SendResult> {
   try {
-    const b = await db.booking.findUnique({ where: { id: bookingId }, include: bookingInclude });
+    const found = await db.booking.findUnique({ where: { id: bookingId }, include: bookingInclude });
+    const b = found ? withContact(found) : null;
     if (!b) return { status: "failed", reason: "Buchung nicht gefunden" };
     if (b.status !== "confirmed") return { status: "skipped", reason: "Nur bestätigte Buchungen erhalten eine Bestätigung" };
 
@@ -445,6 +447,7 @@ export async function sendBookingConfirmation(bookingId: string, opts: { userId?
             seats: seatsText(b),
             extras: b.extras.map((e) => (e.quantity > 1 ? `${e.quantity} × ${e.extra.name}` : e.extra.name)),
             price: euro(b.priceCents),
+            smallBusiness: b.brand.company?.smallBusiness ?? false,
             payment: paymentText(b),
             customerNote: b.customerNote,
             freeCancelUntil: policy.free ? formatBerlin(policy.deadline) : null,
@@ -500,7 +503,7 @@ export async function sendInvoiceEmail(invoiceId: string, opts: { userId?: strin
       },
     });
     if (!inv) return { status: "failed", reason: "Rechnung nicht gefunden" };
-    const b = inv.booking;
+    const b = withContact(inv.booking);
     const buyer = (inv.buyer ?? {}) as { email?: string | null };
     const to = b.customer.email || buyer.email || null;
     const result = await deliver({
@@ -550,7 +553,8 @@ export async function sendCancellationEmail(
   opts: { userId?: string | null; refundedCents?: number; refundPending?: boolean; stornoNumbers?: string[] } = {},
 ): Promise<SendResult> {
   try {
-    const b = await db.booking.findUnique({ where: { id: bookingId }, include: { customer: true, brand: { include: { company: true } } } });
+    const found = await db.booking.findUnique({ where: { id: bookingId }, include: { customer: true, brand: { include: { company: true } } } });
+    const b = found ? withContact(found) : null;
     if (!b) return { status: "failed", reason: "Buchung nicht gefunden" };
     if (b.status !== "cancelled") return { status: "skipped", reason: "Buchung ist nicht storniert" };
     const storno = opts.stornoNumbers?.length
@@ -592,7 +596,7 @@ export async function sendCancellationEmail(
 /** Übergabeprotokoll to the customer after the check-in (automatic; staff can send it again). */
 export async function sendHandoverProtocol(bookingId: string, opts: { userId?: string | null } = {}): Promise<SendResult> {
   try {
-    const b = await db.booking.findUnique({
+    const found = await db.booking.findUnique({
       where: { id: bookingId },
       include: {
         customer: true,
@@ -600,6 +604,7 @@ export async function sendHandoverProtocol(bookingId: string, opts: { userId?: s
         handover: { include: { createdBy: { select: { name: true } } } },
       },
     });
+    const b = found ? withContact(found) : null;
     if (!b) return { status: "failed", reason: "Buchung nicht gefunden" };
     const p = b.handover;
     if (!p) return { status: "skipped", reason: "Noch kein Check-in" };

@@ -64,7 +64,8 @@ const isLate = (at: Date, now: Date) => now.getTime() > at.getTime() + LATE_AFTE
 export const onLot = (s: TransferStatus) => s !== "expected" && s !== "departed";
 
 /**
- * Rows of a day. Only confirmed bookings (cancelled ones and unpaid online bookings never appear).
+ * Rows of a day. Confirmed and unconfirmed bookings (unconfirmed ones are shown with a mark and cannot
+ * be checked in until confirmed); cancelled ones never appear.
  * Arrivals: arrival in the day. Pickups: departure in the day, plus — when the day is today —
  * cars from earlier days that are still on the lot (overdue).
  */
@@ -77,7 +78,7 @@ export function buildTransferDay<T extends TransferInput>(
   const arrivals: TransferRow<T>[] = [];
   const pickups: TransferRow<T>[] = [];
   for (const b of bookings) {
-    if (b.status !== "confirmed") continue;
+    if (b.status === "cancelled") continue;
     if (inRange(b.arrivalAt, day.start, day.end)) {
       const done = b.transferStatus !== "expected";
       arrivals.push({ dir: "in", at: b.arrivalAt, booking: b, done, late: !done && isLate(b.arrivalAt, now), overdue: false });

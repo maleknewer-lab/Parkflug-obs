@@ -41,6 +41,7 @@ export function BookingForm(props: {
   onlineHint: string | null; // only given to logged-in staff
   checkoutKey: string;
   termsUrl: string | null;
+  smallBusiness?: boolean; // Kleinunternehmer (§ 19 UStG): no "inkl. MwSt."
   whatsapp?: boolean; // brand sends booking messages by WhatsApp → show the consent box
   privacyUrl: string | null;
   defaults: { arrDate: string; depDate: string; arrTime: string; depTime: string };
@@ -340,7 +341,7 @@ export function BookingForm(props: {
               </div>
             ))}
             <div className="pub-srow muted"><span>{quote.rateName}</span><span>{quote.days} {quote.days === 1 ? "Tag" : "Tage"}</span></div>
-            <div className="pub-srow pub-stot"><span>Gesamt (inkl. MwSt.)</span><span>{formatEuro(quote.totalCents)} €</span></div>
+            <div className="pub-srow pub-stot"><span>{props.smallBusiness ? "Gesamt" : "Gesamt (inkl. MwSt.)"}</span><span>{formatEuro(quote.totalCents)} €</span></div>
           </>
         ) : (
           <div className="pub-meta">{loading ? "Preis wird berechnet …" : "Der Preis erscheint, sobald die Reisedaten stimmen."}</div>

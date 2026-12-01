@@ -27,47 +27,83 @@ function text(fd: FormData, name: string): string {
   return String(fd.get(name) ?? "").trim();
 }
 
+/** Error shown above the form; the typed values stay (KeepForm calls the action without a form reset). */
+class FormError extends Error {}
+function fail(message: string): never {
+  throw new FormError(message);
+}
+export type BookingFormState = { error?: string; at?: number };
+
+async function keepForm(run: () => Promise<void>): Promise<BookingFormState> {
+  try {
+    await run();
+    return {};
+  } catch (e) {
+    if (e instanceof FormError) return { error: e.message, at: Date.now() };
+    throw e; // redirect() and real errors
+  }
+}
+
+export async function createBookingAction(_prev: BookingFormState, fd: FormData): Promise<BookingFormState> {
+  return keepForm(() => createBooking(fd));
+}
+
+export async function updateBookingAction(_prev: BookingFormState, fd: FormData): Promise<BookingFormState> {
+  return keepForm(() => updateBooking(fd));
+}
+
 function back(path: string, kind: "saved" | "error", message = "1"): never {
   revalidatePath("/admin/bookings");
   const sep = path.includes("?") ? "&" : "?";
   redirect(`${path}${sep}${kind}=${encodeURIComponent(message)}`);
 }
 
-export async function createBookingAction(fd: FormData) {
+async function createBooking(fd: FormData) {
   const me = await requireOffice();
   const rateId = text(fd, "rateId");
-  const formPath = `/admin/bookings/new?rateId=${encodeURIComponent(rateId)}`;
 
   const rate = await db.rate.findUnique({
     where: { id: rateId },
     select: { id: true, brandId: true, brand: { select: { extras: { select: { id: true } } } } },
   });
-  if (!rate) back("/admin/bookings/new", "error", "Tarif nicht gefunden");
+  if (!rate) fail("Tarif nicht gefunden");
   if (!brandAllowed(await allowedBrandIds(me.id), rate.brandId)) {
-    back("/admin/bookings/new", "error", "Kein Zugriff auf diese Marke");
+    fail("Kein Zugriff auf diese Marke");
   }
 
   const parsed = parseBookingForm((n) => text(fd, n), { extraIds: rate.brand.extras.map((e) => e.id) });
-  if (!parsed.ok) back(formPath, "error", parsed.error);
+  if (!parsed.ok) fail(parsed.error);
   const d = parsed.data;
 
   const priced = await computeBookingPrice({ rateId, data: d, now: new Date() });
-  if (!priced.ok) back(formPath, "error", priced.error);
+  if (!priced.ok) fail(priced.error);
   const priceCents = d.manualPriceCents ?? priced.result.totalCents;
 
   const code = await generateUniqueBookingCode(
     async (c) => (await db.booking.findUnique({ where: { code: c }, select: { id: true } })) !== null,
   );
 
+  let customerChanges: Record<string, { from: unknown; to: unknown }> = {};
+  let phoneHint = "";
   const booking = await db.$transaction(async (tx) => {
     // Same e-mail (case-insensitive) = same customer
     let customer = await tx.customer.findFirst({ where: { email: { equals: d.email, mode: "insensitive" } } });
     if (!customer) {
+      if (d.phone) {
+        const samePhone = await tx.customer.findFirst({ where: { phone: d.phone }, select: { firstName: true, lastName: true } });
+        if (samePhone) phoneHint = ` · Hinweis: diese Telefonnummer gehört auch zu ${samePhone.firstName} ${samePhone.lastName} (Kunden → zusammenführen)`;
+      }
       customer = await tx.customer.create({
         data: { firstName: d.firstName, lastName: d.lastName, email: d.email, phone: d.phone, company: d.company },
       });
-    } else if (!customer.phone && d.phone) {
-      customer = await tx.customer.update({ where: { id: customer.id }, data: { phone: d.phone } });
+    } else {
+      // Staff typed the customer's current data: the customer record is updated (and the change logged)
+      const next = { firstName: d.firstName, lastName: d.lastName, phone: d.phone ?? customer.phone, company: d.company ?? customer.company };
+      const changed = diffFields(customer, next, ["firstName", "lastName", "phone", "company"]);
+      if (Object.keys(changed).length > 0) {
+        customer = await tx.customer.update({ where: { id: customer.id }, data: next });
+        customerChanges = changed;
+      }
     }
 
     return tx.booking.create({
@@ -125,11 +161,13 @@ export async function createBookingAction(fd: FormData) {
         priceCents: { from: null, to: priceCents },
         arrivalAt: { from: null, to: d.arrivalAt.toISOString() },
         departureAt: { from: null, to: d.departureAt.toISOString() },
+        ...Object.fromEntries(Object.entries(customerChanges).map(([k, c]) => [`customer.${k}`, c])),
       } as unknown as Prisma.InputJsonObject,
     },
   });
 
-  back(`/admin/bookings/${booking.id}`, "saved", `Buchung ${booking.code} angelegt`);
+  const updated = Object.keys(customerChanges).length > 0 ? " · Kundendaten aktualisiert (gleiche E-Mail)" : "";
+  back(`/admin/bookings/${booking.id}`, "saved", `Buchung ${booking.code} angelegt${updated}${phoneHint}`);
 }
 
 // ───────── Shared helpers for edit / price / cancel ─────────
@@ -178,18 +216,18 @@ const CUSTOMER_FIELDS = ["firstName", "lastName", "email", "phone", "company"] a
 // Saves every field. The PRICE is not changed automatically: the booking page shows the re-calculated
 // price and the difference, and staff decide ("Neuen Preis übernehmen"). Only an explicitly typed
 // manual price is applied right away.
-export async function updateBookingAction(fd: FormData) {
+async function updateBooking(fd: FormData) {
   const me = await requireOffice();
   const id = text(fd, "id");
   const path = `/admin/bookings/${id}`;
   const booking = await loadBooking(id, me.id);
-  if (booking.status === "cancelled") back(path, "error", "Stornierte Buchungen können nicht bearbeitet werden");
+  if (booking.status === "cancelled") fail("Stornierte Buchungen können nicht bearbeitet werden");
 
   const rateId = text(fd, "rateId") || booking.rateId;
   if (rateId !== booking.rateId) {
     const r = await db.rate.findUnique({ where: { id: rateId }, select: { brandId: true, active: true } });
-    if (!r || r.brandId !== booking.brandId) back(path, "error", "Der Tarif gehört nicht zu dieser Marke");
-    if (!r.active) back(path, "error", "Der gewählte Tarif ist nicht aktiv");
+    if (!r || r.brandId !== booking.brandId) fail("Der Tarif gehört nicht zu dieser Marke");
+    if (!r.active) fail("Der gewählte Tarif ist nicht aktiv");
   }
 
   const brandExtras = await db.extra.findMany({ where: { brandId: booking.brandId }, select: { id: true } });
@@ -197,12 +235,12 @@ export async function updateBookingAction(fd: FormData) {
     extraIds: brandExtras.map((e) => e.id),
     allowSystemValues: true,
   });
-  if (!parsed.ok) back(path, "error", parsed.error);
+  if (!parsed.ok) fail(parsed.error);
   const d = parsed.data;
 
   // Values that only the system may set must not be introduced by hand
-  if (d.paymentMethod === "ONLINE" && booking.paymentMethod !== "ONLINE") back(path, "error", "Zahlart „Online“ kann nicht manuell gesetzt werden");
-  if (d.source === "WEBSITE" && booking.source !== "WEBSITE") back(path, "error", "Quelle „Website“ kann nicht manuell gesetzt werden");
+  if (d.paymentMethod === "ONLINE" && booking.paymentMethod !== "ONLINE") fail("Zahlart „Online“ kann nicht manuell gesetzt werden");
+  if (d.source === "WEBSITE" && booking.source !== "WEBSITE") fail("Quelle „Website“ kann nicht manuell gesetzt werden");
 
   const couponChanged = (d.couponCode ?? null) !== (booking.coupon?.code ?? null);
   const priced = await computeBookingPrice({
@@ -212,7 +250,7 @@ export async function updateBookingAction(fd: FormData) {
     allowInactive: true,
     now: couponChanged ? new Date() : booking.createdAt,
   });
-  if (!priced.ok) back(path, "error", priced.error);
+  if (!priced.ok) fail(priced.error);
 
   const next = {
     rateId,
@@ -282,6 +320,10 @@ export async function updateBookingAction(fd: FormData) {
       where: { id },
       data: {
         ...next,
+        // the edited name / phone now live on the customer record
+        contactFirstName: null,
+        contactLastName: null,
+        contactPhone: null,
         ...(priceUpdate ?? {}),
         extras: {
           deleteMany: {},

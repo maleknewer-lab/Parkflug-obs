@@ -2,6 +2,7 @@
 // Dates come from <input type="datetime-local"> and are Berlin wall-clock time.
 
 import { berlinLocalToDate, calendarDaysInclusive } from "../pricing/dates";
+import { parsePlate } from "./plate";
 import { parseEuro, parseIntIn } from "../rates/form";
 
 export type BookingFormData = {
@@ -103,8 +104,7 @@ export function parseBookingForm(
     if (days < 1) fail("Abreise darf nicht vor der Anreise liegen");
     if (days > MAX_BOOKING_DAYS) fail(`Buchungsdauer: höchstens ${MAX_BOOKING_DAYS} Tage`);
 
-    const plate = required("plate", "Kennzeichen", 15).toUpperCase().replace(/\s+/g, " ");
-    if (plate.length < 2) fail("Kennzeichen: zu kurz");
+    const plate = parsePlate(required("plate", "Kennzeichen", 15)) ?? fail("Kennzeichen ungültig – z. B. D-XP 123 (Buchstaben und Ziffern)");
 
     const extras = opts.extraIds
       .map((extraId) => ({ extraId, quantity: count(`extra_${extraId}`, "Extra-Menge", 0, 9, 0) }))

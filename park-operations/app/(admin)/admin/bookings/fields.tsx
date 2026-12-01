@@ -3,7 +3,7 @@ import { Check, Field, grid } from "../rates/ui";
 import { formatEuro } from "@/lib/rates/form";
 
 // Booking form fields, shared by "new" and "edit". Server component, no client JS.
-// Laid out as numbered steps (the step counter is CSS: put the fields inside an element with class "ui-steps").
+// Laid out as numbered steps.
 // `v` = default values by field name (empty for a new booking).
 
 function Area(props: { label: string; name: string; value?: string; hint?: string }) {
@@ -38,9 +38,10 @@ function Select(props: { label: string; name: string; value?: string; options: [
   );
 }
 
-const Step = ({ title, children }: { title: string; children: ReactNode }) => (
+// Numbers are written out (a CSS counter showed "1" on every step in Chrome).
+const Step = ({ n, title, children }: { n: number; title: string; children: ReactNode }) => (
   <section>
-    <div className="ui-step-h">{title}</div>
+    <div className="ui-step-h"><span className="ui-step-n">{n}</span>{title}</div>
     <div className="ui-stack">{children}</div>
   </section>
 );
@@ -51,9 +52,11 @@ export function BookingFields(props: {
   v?: Record<string, string>;
 }) {
   const v = props.v ?? {};
+  let n = 0;
+  const next = () => ++n;
   return (
     <>
-      <Step title="Kunde">
+      <Step n={next()} title="Kunde">
         <div style={grid}>
           <Field text label="Vorname" name="firstName" defaultValue={v.firstName} required />
           <Field text label="Nachname" name="lastName" defaultValue={v.lastName} required />
@@ -63,7 +66,7 @@ export function BookingFields(props: {
         </div>
       </Step>
 
-      <Step title="Reise">
+      <Step n={next()} title="Reise">
         <div style={grid}>
           <DateTime label="Anreise (Parkplatz)" name="arrivalAt" value={v.arrivalAt} />
           <DateTime label="Abreise (Abholung)" name="departureAt" value={v.departureAt} />
@@ -72,7 +75,7 @@ export function BookingFields(props: {
         </div>
       </Step>
 
-      <Step title="Fahrzeug">
+      <Step n={next()} title="Fahrzeug">
         <div style={grid}>
           <Field text label="Kennzeichen" name="plate" defaultValue={v.plate} required />
           <Field text label="Fahrzeug (Marke/Modell)" name="vehicle" defaultValue={v.vehicle} />
@@ -81,7 +84,7 @@ export function BookingFields(props: {
         <Check label="Buchungsinfos per WhatsApp an diese Telefonnummer (Kunde hat zugestimmt)" name="whatsapp" checked={v.whatsapp === "on"} />
       </Step>
 
-      <Step title="Personen">
+      <Step n={next()} title="Personen">
         <div style={grid}>
           <Field label="Erwachsene" name="adults" defaultValue={v.adults ?? "1"} required />
           <Field label="Kinder (bis 12 J.)" name="kids" defaultValue={v.kids ?? "0"} />
@@ -96,7 +99,7 @@ export function BookingFields(props: {
       </Step>
 
       {props.extras.length > 0 && (
-        <Step title="Extras">
+        <Step n={next()} title="Extras">
           <div style={grid}>
             {props.extras.map((e) => (
               <Field
@@ -110,7 +113,7 @@ export function BookingFields(props: {
         </Step>
       )}
 
-      <Step title="Preis, Zahlung & Quelle">
+      <Step n={next()} title="Preis, Zahlung & Quelle">
         <div style={grid}>
           <Field text label="Gutscheincode" name="couponCode" defaultValue={v.couponCode} />
           <Field label="Manueller Preis (€, optional)" name="manualPrice" defaultValue={v.manualPrice} hint="Leer = berechneter Preis" />
@@ -144,7 +147,7 @@ export function BookingFields(props: {
         <Check label="Bereits bezahlt" name="paid" checked={v.paid === "on"} />
       </Step>
 
-      <Step title="Notizen">
+      <Step n={next()} title="Notizen">
         <Area label="Kundenhinweis (vom Kunden)" name="customerNote" value={v.customerNote} hint="z. B. Kinderwagen, Skier, Hundebox" />
         <Area label="Interne Notiz (nie für den Kunden sichtbar)" name="internalNote" value={v.internalNote} />
       </Step>

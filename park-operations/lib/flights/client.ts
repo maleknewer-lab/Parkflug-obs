@@ -12,10 +12,10 @@ export class FlightApiError extends Error {
 export const flightApiReady = (env: Record<string, string | undefined> = process.env) => !!env.AERODATABOX_API_KEY?.trim();
 
 /** `dateLocal` = YYYY-MM-DD at the arrival airport (DUS = Berlin). Returns the raw JSON, or [] for "no data". */
-export async function fetchFlight(number: string, dateLocal: string): Promise<unknown> {
+export async function fetchFlight(number: string, dateLocal: string, role: "Arrival" | "Departure" = "Arrival"): Promise<unknown> {
   const key = process.env.AERODATABOX_API_KEY?.trim();
   if (!key) throw new FlightApiError("AERODATABOX_API_KEY fehlt", 0);
-  const path = `/flights/number/${encodeURIComponent(number)}/${dateLocal}?dateLocalRole=Arrival&withAircraftImage=false&withLocation=false`;
+  const path = `/flights/number/${encodeURIComponent(number)}/${dateLocal}?dateLocalRole=${role}&withAircraftImage=false&withLocation=false`;
   const apimarket = process.env.AERODATABOX_PROVIDER?.trim().toLowerCase() === "apimarket";
   const host = "aerodatabox.p.rapidapi.com";
   const url = apimarket ? `https://prod.api.market/api/v1/aedbx/aerodatabox${path}` : `https://${host}${path}`;

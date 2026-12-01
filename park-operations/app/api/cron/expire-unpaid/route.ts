@@ -7,6 +7,7 @@ import { applyPaymentSucceeded } from "@/lib/payments/confirm";
 import { holdExpired } from "@/lib/payments/rules";
 import { db } from "@/lib/db";
 import { purgeExpiredRateLimits } from "@/lib/security/rate-limit";
+import { closeStaleShifts } from "@/lib/shifts";
 import { cancelPaymentIntent, retrievePaymentIntent, StripeApiError } from "@/lib/stripe/client";
 
 export const runtime = "nodejs";
@@ -89,7 +90,8 @@ async function run(req: Request) {
   }
   // Housekeeping: old rate-limit counters (hashed client addresses) are deleted
   const purgedRateLimits = await purgeExpiredRateLimits(now).catch(() => -1);
-  return Response.json({ ...out, purgedRateLimits });
+  const closedShifts = await closeStaleShifts(now).catch(() => -1); // forgotten shifts (browser closed)
+  return Response.json({ ...out, purgedRateLimits, closedShifts });
 }
 
 export const GET = run;

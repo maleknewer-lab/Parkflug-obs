@@ -26,8 +26,10 @@ export type InvoiceForPdf = {
 
 type Seller = {
   brandName?: string; name?: string; address?: string | null; taxNo?: string | null; vatId?: string | null;
-  email?: string | null; phone?: string | null; bankName?: string | null; iban?: string | null; bic?: string | null; footer?: string | null;
+  email?: string | null; phone?: string | null; bankName?: string | null; iban?: string | null; bic?: string | null; footer?: string | null; smallBusiness?: boolean;
 };
+export const SMALL_BUSINESS_NOTE = "Umsatzsteuerfreie Leistungen gemäß § 19 UStG";
+
 type Buyer = { name?: string; contact?: string | null; address?: string | null; vatId?: string | null };
 type Service = { bookingCode?: string; plate?: string; rateName?: string; arrivalAt?: string; departureAt?: string; days?: number };
 
@@ -210,9 +212,16 @@ export async function renderInvoicePdf(inv: InvoiceForPdf): Promise<Uint8Array> 
     text(v, R, y, { size: strong ? 11 : 10, f: strong ? bold : font, right: true });
     y -= strong ? 18 : 14;
   };
-  tot("Nettobetrag", euro(inv.netCents));
-  tot(`zzgl. MwSt. ${formatVatRate(inv.vatRateBp)}`, euro(inv.vatCents));
+  if (!seller.smallBusiness) {
+    tot("Nettobetrag", euro(inv.netCents));
+    tot(`zzgl. MwSt. ${formatVatRate(inv.vatRateBp)}`, euro(inv.vatCents));
+  }
   tot(storno ? "Gutschrift gesamt" : "Gesamtbetrag", euro(inv.grossCents), true);
+  if (seller.smallBusiness) {
+    y -= 4;
+    text(SMALL_BUSINESS_NOTE, L, y, { size: 10 });
+    y -= 14;
+  }
 
   // ── Payment note
   y -= 10;

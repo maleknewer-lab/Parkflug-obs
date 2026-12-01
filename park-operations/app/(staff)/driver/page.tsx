@@ -2,6 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { allowedBrandIds } from "@/lib/booking/auth";
 import { isValidBookingCode, normalizeBookingCode } from "@/lib/booking/code";
+import { bookingCodeFromScan } from "@/lib/notifications/rules";
+import { QrScanButton } from "@/components/qr-scan";
 import { berlinDateKey } from "@/lib/pricing/dates";
 import { formatEuro } from "@/lib/rates/form";
 import { requirePath } from "@/lib/session";
@@ -30,7 +32,8 @@ export default async function DriverHome({ searchParams }: { searchParams: Promi
   const rawCode = first(sp.code);
   let codeError = "";
   if (rawCode) {
-    const code = normalizeBookingCode(rawCode.slice(0, 30));
+    // typed code, or the manage link a hand scanner / the camera read from the QR code
+    const code = bookingCodeFromScan(rawCode.slice(0, 200)) ?? normalizeBookingCode(rawCode.slice(0, 30));
     if (isValidBookingCode(code)) redirect(`/driver/${code}`);
     codeError = "Ungültige Buchungsnummer";
   }
@@ -82,8 +85,9 @@ export default async function DriverHome({ searchParams }: { searchParams: Promi
             ))}
           </div>
           <form method="get" className="scanrow">
-            <input aria-label="Buchungsnummer" className="inp mono" name="code" placeholder="Buchungsnr. eingeben" autoCapitalize="characters" autoComplete="off" />
+            <input aria-label="Buchungsnummer" className="inp mono" name="code" placeholder="QR scannen / Buchungsnr." autoCapitalize="characters" autoComplete="off" />
             <button className="btn" type="submit">Öffnen</button>
+            <QrScanButton />
           </form>
         </div>
 
@@ -98,7 +102,9 @@ export default async function DriverHome({ searchParams }: { searchParams: Promi
               <div key={b.id} className={`card job${r.done ? " done" : r.late ? " late" : ""}`}>
                 <div className="r1">
                   <span className="t">{timeOf(r.at)}</span>
-                  {r.done ? (
+                  {b.status === "unconfirmed" ? (
+                    <span className="chip warn">unbestätigt</span>
+                  ) : r.done ? (
                     <span className="chip ok"><i></i>erledigt</span>
                   ) : r.overdue ? (
                     <span className="chip bad">überfällig</span>

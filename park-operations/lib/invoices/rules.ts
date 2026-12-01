@@ -177,3 +177,6 @@ export const INVOICE_STATUS_LABEL: Record<InvoiceStatus, string> = {
   cancelled: "storniert",
   storno: "Stornorechnung",
 };
+
+/** Price label on customer pages: "Gesamtpreis (inkl. MwSt.)", or without VAT note for a Kleinunternehmer (§ 19 UStG). */
+export const totalLabel = (base: string, smallBusiness: boolean | null | undefined) => (smallBusiness ? base : `${base} (inkl. MwSt.)`);

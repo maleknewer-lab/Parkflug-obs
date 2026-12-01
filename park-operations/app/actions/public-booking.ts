@@ -9,6 +9,7 @@
 import { Prisma } from "@prisma/client";
 import { redirect } from "next/navigation";
 import { generateUniqueBookingCode } from "@/lib/booking";
+import { contactSnapshot } from "@/lib/booking/contact";
 import { readConsent, shouldStoreSmsOptIn, TERMS_VERSION } from "@/lib/booking/consent";
 import { parsePublicBookingForm } from "@/lib/booking/public-form";
 import { loadPublicBrand, quoteForBrand } from "@/lib/booking/public-quote";
@@ -138,6 +139,8 @@ async function createPublicBookingInner(fd: FormData): Promise<CheckoutState> {
       return tx.booking.create({
         data: {
           code,
+          // name / phone typed here, when they differ from an existing customer record
+          ...contactSnapshot(customer, { firstName: d.firstName, lastName: d.lastName, phone: d.phone }),
           checkoutKey,
           brandId: quote.brandId,
           customerId: customer.id,

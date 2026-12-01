@@ -128,3 +128,15 @@ describe("labels and pickup time", () => {
     expect(pickups[1].late).toBe(false); // a: delayed flight, not late
   });
 });
+
+import { departureLabel, parseDeparture } from "@/lib/flights/rules";
+describe("outbound departure", () => {
+  it("reads the leg leaving DUS and shows Abflug HH:MM", () => {
+    const json = [{ number: "EW 9580", status: "Expected", departure: { airport: { iata: "DUS" }, scheduledTime: { utc: "2026-12-01 07:45Z" } }, arrival: { airport: { iata: "PMI" } } }];
+    const d = parseDeparture(json)!;
+    expect(d.destination).toBe("PMI");
+    expect(departureLabel(d)).toEqual({ text: "Abflug 08:45", tone: "muted" });
+    expect(parseDeparture([{ ...json[0], departure: { airport: { iata: "CGN" } } }])).toBeNull();
+    expect(departureLabel(null)).toBeNull();
+  });
+});

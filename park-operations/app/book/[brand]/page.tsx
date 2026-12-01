@@ -53,6 +53,7 @@ export default async function PublicBookingPage({
           extras={brand.extras}
           showSeats={brand.rates.some((r) => r.seatsEnabled ?? brand.seatsEnabled)}
           freeCancelHours={brand.freeCancelHours}
+          smallBusiness={!!brand.company?.smallBusiness}
           methods={methodsFor(status, brand.paymentAccount)}
           onlineHint={staff && status !== "ok" ? ONLINE_HINT[status] : null}
           checkoutKey={crypto.randomUUID()}
