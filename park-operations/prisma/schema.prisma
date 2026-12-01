@@ -216,6 +216,8 @@ model Brand {
   seasons   Season[]
   extras    Extra[]
   coupons   Coupon[]
+  blockedPeriods BlockedPeriod[]
+  campaigns Campaign[]
   bookings  Booking[]
   invoices  Invoice[]
   users     User[]
@@ -229,6 +231,7 @@ model Location {
   type    LotType
   capacity Int    @default(0)
   spaces  ParkingSpace[]
+  blockedPeriods BlockedPeriod[]
   rates   Rate[]
 
   @@index([brandId])
@@ -330,7 +333,53 @@ model Coupon {
   validUntil DateTime?
   source     String? // campaign name
   active     Boolean  @default(true)
+  // Phase 7.4: optional limit of uses (non-cancelled bookings) and travel period (arrival day, Berlin)
+  maxUses     Int?
+  arrivalFrom DateTime? @db.Date
+  arrivalTo   DateTime? @db.Date
+  createdAt   DateTime  @default(now())
   bookings   Booking[]
+  campaigns  Campaign[]
+}
+
+// Phase 7.2: days a brand (or one lot) takes no online bookings: no drop-off and no pickup on these days.
+// Staff can still book (Fawaz 2026-12-01).
+model BlockedPeriod {
+  id         String    @id @default(cuid())
+  brandId    String
+  brand      Brand     @relation(fields: [brandId], references: [id])
+  locationId String? // null = every lot of the brand
+  location   Location? @relation(fields: [locationId], references: [id])
+  startDate  DateTime  @db.Date
+  endDate    DateTime  @db.Date
+  reason     String?
+  createdAt  DateTime  @default(now())
+
+  @@index([brandId])
+}
+
+// Phase 7.5: "Angebote senden" — one offer per period: a coupon (created with the campaign) sent by e-mail
+// to the chosen audience. Sent in batches by the notifications cron; every mail is a Message row.
+model Campaign {
+  id          String   @id @default(cuid())
+  brandId     String
+  brand       Brand    @relation(fields: [brandId], references: [id])
+  name        String
+  couponId    String
+  coupon      Coupon   @relation(fields: [couponId], references: [id])
+  channel     MessageChannel @default(EMAIL)
+  audience    String // all | returning | inactive
+  inactiveMonths Int?
+  subject     String
+  body        String
+  status      String   @default("queued") // queued | sending | done | cancelled
+  recipients  Int      @default(0) // planned when created
+  createdById String?
+  createdAt   DateTime @default(now())
+  finishedAt  DateTime?
+  messages    Message[]
+
+  @@index([status])
 }
 
 // ───────── Customers & bookings ─────────
@@ -634,12 +683,15 @@ model Message {
   customer   Customer? @relation(fields: [customerId], references: [id])
   invoiceId  String?
   userId     String? // staff member who sent it by hand (null = automatic)
+  campaignId String?
+  campaign   Campaign? @relation(fields: [campaignId], references: [id])
   sentAt     DateTime?
   createdAt  DateTime @default(now())
 
   @@index([bookingId])
   @@index([createdAt])
   @@index([providerId])
+  @@index([campaignId])
 }
 
 model User {

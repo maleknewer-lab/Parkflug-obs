@@ -75,9 +75,10 @@ async function createBooking(fd: FormData) {
   if (!parsed.ok) fail(parsed.error);
   const d = parsed.data;
 
-  const priced = await computeBookingPrice({ rateId, data: d, now: new Date() });
+  // Occupancy surcharge for staff bookings too (Fawaz 2026-12-01); a typed manual price still wins
+  const priced = await computeBookingPrice({ rateId, data: d, applyOccupancy: true, now: new Date() });
   if (!priced.ok) fail(priced.error);
-  const meta = { seasonName: priced.seasonName, occupancyPct: null };
+  const meta = { seasonName: priced.seasonName, occupancyPct: priced.occupancyPct };
   const priceCents = d.manualPriceCents ?? priced.result.totalCents;
 
   const code = await generateUniqueBookingCode(
@@ -250,6 +251,7 @@ async function updateBooking(fd: FormData) {
     keepExtraPrices: new Map(booking.extras.map((e) => [e.extraId, e.priceCents])),
     allowInactive: true,
     fixedSurchargePct: storedSurchargePct(booking.priceBreakdown),
+    existingCouponId: booking.couponId,
     now: couponChanged ? new Date() : booking.createdAt,
   });
   if (!priced.ok) fail(priced.error);

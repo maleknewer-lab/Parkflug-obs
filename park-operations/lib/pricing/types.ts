@@ -31,6 +31,9 @@ export type CouponInput = {
   validFrom?: Date | null;
   validUntil?: Date | null;
   active: boolean;
+  /** travel period (Phase 7.4): Berlin arrival day "YYYY-MM-DD" must lie inside (null = open) */
+  arrivalFrom?: string | null;
+  arrivalTo?: string | null;
 };
 
 export type PriceInput = {
@@ -88,7 +91,8 @@ export type PricingErrorCode =
   | "INVALID_COUNT"
   | "INVALID_PRICE_TABLE"
   | "SEATS_DISABLED"
-  | "COUPON_INVALID";
+  | "COUPON_INVALID"
+  | "COUPON_PERIOD";
 
 export class PricingError extends Error {
   constructor(

@@ -6,6 +6,7 @@ import { FlightChip, Notes, personsText, SeatChips, telHref, PhoneIcon } from "@
 import { allowedBrandIds, brandAllowed } from "@/lib/booking/auth";
 import { isValidBookingCode, normalizeBookingCode } from "@/lib/booking/code";
 import { db } from "@/lib/db";
+import { naturalCompare, suggestSpace } from "@/lib/transfers/space";
 import { formatBerlin } from "@/lib/pricing";
 import { formatEuro } from "@/lib/rates/form";
 import { requirePath } from "@/lib/session";
@@ -66,7 +67,18 @@ export default async function DriverJobPage({
   });
   if (!raw || !brandAllowed(await allowedBrandIds(me.id), raw.brandId)) notFound();
   const b = { ...toTransferBooking(raw), brand: raw.brand, handover: raw.handover, pickupDriver: raw.pickupDriver };
-  const spaces = await db.parkingSpace.findMany({ where: { locationId: raw.rate.locationId }, select: { label: true }, orderBy: { label: "asc" }, take: 500 });
+  const [spaces, takenRows, lot] = await Promise.all([
+    db.parkingSpace.findMany({ where: { locationId: raw.rate.locationId }, select: { label: true }, orderBy: { label: "asc" }, take: 2000 }),
+    // Spaces taken right now: a car of this lot stands on them (checked in, not departed)
+    db.booking.findMany({
+      where: { rate: { locationId: raw.rate.locationId }, status: "confirmed", transferStatus: { in: ["arrived_at_lot", "taken_to_airport", "waiting_for_pickup", "back_at_lot"] }, spaceId: { not: null } },
+      select: { space: { select: { label: true } } },
+    }),
+    db.location.findUnique({ where: { id: raw.rate.locationId }, select: { capacity: true } }),
+  ]);
+  const suggested = suggestSpace(lot?.capacity ?? 0, takenRows.map((r) => r.space?.label ?? ""), spaces.map((x) => x.label));
+  const takenSet = new Set(takenRows.map((r) => r.space?.label));
+  const freeSpaces = spaces.filter((x) => !takenSet.has(x.label)).sort((x, y) => naturalCompare(x.label, y.label));
 
   const open = openAmountCents(b);
   const now = new Date();
@@ -136,8 +148,9 @@ export default async function DriverJobPage({
             <div className="g2">
               <label className="field">
                 Stellplatz
-                <input className="inp mono" name="space" list="spaces" placeholder="z. B. P3-48" autoCapitalize="characters" autoComplete="off" />
-                <datalist id="spaces">{spaces.map((s) => <option key={s.label} value={s.label} />)}</datalist>
+                <input className="inp mono" name="space" list="spaces" placeholder="z. B. P3-48" defaultValue={suggested ?? ""} autoCapitalize="characters" autoComplete="off" />
+                <datalist id="spaces">{freeSpaces.map((s) => <option key={s.label} value={s.label} />)}</datalist>
+                {suggested && <span className="meta">Vorschlag: freier Platz {suggested} (änderbar)</span>}
               </label>
               <label className="field">
                 Kilometerstand

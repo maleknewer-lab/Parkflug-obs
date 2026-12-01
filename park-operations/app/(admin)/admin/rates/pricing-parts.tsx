@@ -282,7 +282,7 @@ export function DynamicPricingCard({ brand }: { brand: { id: string; dynamicPric
         ))}
       </div>
       <span className="ui-meta">
-        Gilt für Online-Buchungen auf der Website. Maßgeblich ist die höchste Belegung des Parkplatzes an einem Tag des Aufenthalts (Plätze je Parkplatz auf der Seite Belegung). Der Aufschlag wird auf den Parkpreis der Saison gerechnet und auf volle Euro gerundet; der Kunde sieht nur den Endpreis. Leere Stufen werden ignoriert.
+        Gilt für alle neuen Buchungen (Website und Mitarbeiter; ein von Hand eingetragener Preis hat Vorrang). Maßgeblich ist die höchste Belegung des Parkplatzes an einem Tag des Aufenthalts (Plätze je Parkplatz auf der Seite Belegung). Der Aufschlag wird auf den Parkpreis der Saison gerechnet und auf volle Euro gerundet; der Kunde sieht nur den Endpreis. Leere Stufen werden ignoriert.
       </span>
       <div><button className="btn" type="submit">Speichern</button></div>
     </form>
