@@ -43,6 +43,7 @@ const PUBLIC_PREFIXES = [
   "/logout",
   "/book", // customer booking pages (Phase 3)
   "/manage", // customer cancel/view page (Phase 3)
+  "/invite", // staff sets a password from an e-mail link (Phase 6.2; the token is checked on the page)
   "/api/auth",
   "/api/stripe/webhook", // verified by Stripe signature
   "/api/cron", // protected by its own secret

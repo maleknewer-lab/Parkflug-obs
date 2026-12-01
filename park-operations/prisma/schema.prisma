@@ -608,6 +608,23 @@ model User {
   pickupBookings  Booking[] @relation("PickupDriver")
   activity     ActivityLog[]
   invoices     Invoice[]
+  tokens       UserToken[]
+}
+
+// One-time links for staff (Phase 6.2): "invite" (set the first password) and "reset" (new password).
+// Only the SHA-256 of the token is stored; the link itself exists only in the e-mail.
+model UserToken {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  purpose   String // invite | reset
+  tokenHash String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdById String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
 }
 
 model Shift {

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { applyPriceAction, cancelBookingAction, updateBookingAction } from "@/app/actions/bookings";
 import { createInvoiceAction, stornoInvoiceAction } from "@/app/actions/invoices";
-import { sendConfirmationAction, sendInvoiceAction } from "@/app/actions/messages";
+import { sendConfirmationAction, sendHandoverAction, sendInvoiceAction } from "@/app/actions/messages";
 import { cancellationPolicy } from "@/lib/booking";
 import { allowedBrandIds, brandAllowed, requireOffice } from "@/lib/booking/auth";
 import { recomputeStoredBooking } from "@/lib/booking/server";
@@ -24,6 +24,7 @@ const MESSAGE_KIND: Record<string, string> = {
   booking_update: "Aktualisierte Bestätigung",
   invoice: "Rechnung",
   cancellation: "Stornierung",
+  handover: "Übergabeprotokoll",
 };
 const MESSAGE_STATUS: Record<string, string> = { sent: "gesendet", skipped: "nicht gesendet", failed: "Fehler", queued: "wartet" };
 
@@ -55,6 +56,7 @@ export default async function BookingPage({
       rate: true,
       coupon: true,
       extras: { include: { extra: true } },
+      handover: { select: { createdAt: true, emailedAt: true } },
       activity: { orderBy: { createdAt: "desc" }, include: { user: { select: { name: true } } } },
     },
   });
@@ -282,6 +284,12 @@ export default async function BookingPage({
           </form>
         ) : (
           <span className="ui-meta">Eine Buchungsbestätigung gibt es nur für bestätigte Buchungen.</span>
+        )}
+        {b.handover && (
+          <form action={sendHandoverAction}>
+            <input type="hidden" name="id" value={b.id} />
+            <button className="btn soft" type="submit">{b.handover.emailedAt ? "Übergabeprotokoll erneut senden" : "Übergabeprotokoll senden"}</button>
+          </form>
         )}
         {messages.length === 0 && <span className="ui-meta">Noch keine E-Mails.</span>}
         {messages.map((m) => (

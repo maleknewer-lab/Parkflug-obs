@@ -73,7 +73,7 @@ export function deliveryDecision(args: {
 }
 
 export const SMTP_VARS = ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD"] as const;
-export const SMTP_OPTIONAL_VARS = ["SMTP_FROM", "MESSAGES_ALLOW_LIVE", "PUBLIC_APP_URL"] as const;
+export const SMTP_OPTIONAL_VARS = ["SMTP_FROM", "MESSAGES_ALLOW_LIVE", "PUBLIC_APP_URL", "SYSTEM_MAIL_NAME"] as const;
 
 type Env = Record<string, string | undefined>;
 
@@ -111,6 +111,17 @@ export function resolveSender(input: SenderInput, env: Env): Sender | { error: s
     replyTo: input.brand.emailReplyTo ?? input.company?.email ?? null,
     phone: input.brand.contactPhone ?? input.company?.phone ?? null,
   };
+}
+
+/**
+ * Sender of system e-mails to staff (invitation, password link): not a brand. Name SYSTEM_MAIL_NAME
+ * (default "Park Operations"), address SMTP_FROM, else the SMTP login.
+ */
+export function systemSender(env: Env): Sender | { error: string } {
+  const address = [env.SMTP_FROM, env.SMTP_USER].map((v) => v?.trim().toLowerCase()).find((v) => v && EMAIL.test(v));
+  if (!address) return { error: "Keine Absenderadresse: SMTP_FROM oder SMTP_USER (E-Mail-Adresse) setzen" };
+  const name = env.SYSTEM_MAIL_NAME?.trim().replace(/[\r\n<>"]/g, "").slice(0, 80) || "Park Operations";
+  return { from: formatMailbox(name, address), fromAddress: address, replyTo: null, phone: null };
 }
 
 /** Phone typed in the admin: "" → null, valid → trimmed, invalid → undefined. */

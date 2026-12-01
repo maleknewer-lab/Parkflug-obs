@@ -11,11 +11,13 @@ import { formatBerlin } from "@/lib/pricing";
 import { formatEuro } from "@/lib/rates/form";
 import { mailTransport, smtpReady } from "./mailer";
 import { qrPng } from "./qr";
-import { bookingQrText, deliveryDecision, liveAllowed, resolveSender } from "./rules";
+import { bookingQrText, deliveryDecision, liveAllowed, resolveSender, systemSender } from "./rules";
 import {
   bookingConfirmationMail,
   cancellationMail,
+  handoverMail,
   invoiceMail,
+  staffLinkMail,
   testMail,
   type Mail,
   type MailFooter,
@@ -42,6 +44,11 @@ function footerOf(brand: BrandForMail, phone: string | null, replyTo: string | n
   };
 }
 
+function systemFooter(): MailFooter {
+  const name = process.env.SYSTEM_MAIL_NAME?.trim() || "Park Operations";
+  return { brandName: name, companyName: null, companyAddress: null, phone: null, replyTo: null, impressumUrl: null, privacyUrl: null, termsUrl: null };
+}
+
 function senderOf(brand: BrandForMail) {
   return resolveSender({ brand, company: brand.company }, process.env);
 }
@@ -50,7 +57,7 @@ const short = (e: unknown) => (e instanceof Error ? e.message : String(e)).repla
 
 /** The one place an e-mail leaves the system: test-mode check, Message log, SMTP, booking history. */
 async function deliver(args: {
-  brand: BrandForMail;
+  brand: BrandForMail | null; // null = system e-mail to staff (no test mode, system sender)
   kind: string;
   to: string | null | undefined;
   build: (footer: MailFooter) => Mail | Promise<Mail>;
@@ -60,6 +67,7 @@ async function deliver(args: {
   invoiceId?: string | null;
   userId?: string | null;
   bypassMode?: boolean; // admin test e-mail to an address typed by hand
+  redact?: string; // secret (e.g. a password link) that must not be stored in the Message log
 }): Promise<SendResult> {
   const channel: MessageChannel = "EMAIL";
   const to = (args.to ?? "").trim();
@@ -67,17 +75,23 @@ async function deliver(args: {
   let mail: Mail | null = null;
   let messageRowId: string | null = null;
   try {
-    const decision = args.bypassMode
-      ? ({ send: true, live: false } as const)
-      : deliveryDecision({
-          mode: args.brand.messageMode,
-          allowLive: liveAllowed(process.env),
-          testRecipients: args.brand.testRecipients,
-          channel,
-          to,
-        });
-    const sender = senderOf(args.brand);
-    const footer = footerOf(args.brand, "error" in sender ? null : sender.phone, "error" in sender ? null : sender.replyTo);
+    const brand = args.brand;
+    const decision =
+      args.bypassMode || !brand
+        ? to
+          ? ({ send: true, live: false } as const)
+          : ({ send: false, reason: "Kein Empfänger hinterlegt" } as const)
+        : deliveryDecision({
+            mode: brand.messageMode,
+            allowLive: liveAllowed(process.env),
+            testRecipients: brand.testRecipients,
+            channel,
+            to,
+          });
+    const sender = brand ? senderOf(brand) : systemSender(process.env);
+    const footer = brand
+      ? footerOf(brand, "error" in sender ? null : sender.phone, "error" in sender ? null : sender.replyTo)
+      : systemFooter();
     mail = await args.build(footer);
 
     const row = await db.message.create({
@@ -86,9 +100,9 @@ async function deliver(args: {
         kind: args.kind,
         to: to || "—",
         subject: mail.subject,
-        body: mail.text,
+        body: args.redact ? mail.text.split(args.redact).join("[Link entfernt]") : mail.text,
         status: "queued",
-        brandId: args.brand.id,
+        brandId: brand?.id ?? null,
         bookingId: args.bookingId ?? null,
         customerId: args.customerId ?? null,
         invoiceId: args.invoiceId ?? null,
@@ -363,6 +377,77 @@ export async function sendCancellationEmail(
     console.error("[mail] cancellation failed:", e);
     return { status: "failed", reason: short(e) };
   }
+}
+
+// ───────── Handover protocol (after check-in) ─────────
+
+/** Übergabeprotokoll to the customer after the check-in (automatic; staff can send it again). */
+export async function sendHandoverProtocol(bookingId: string, opts: { userId?: string | null } = {}): Promise<SendResult> {
+  try {
+    const b = await db.booking.findUnique({
+      where: { id: bookingId },
+      include: {
+        customer: true,
+        brand: { include: { company: true } },
+        handover: { include: { createdBy: { select: { name: true } } } },
+      },
+    });
+    if (!b) return { status: "failed", reason: "Buchung nicht gefunden" };
+    const p = b.handover;
+    if (!p) return { status: "skipped", reason: "Noch kein Check-in" };
+    const sig = p.signatureUrl?.match(/^data:image\/png;base64,([A-Za-z0-9+/=]+)$/)?.[1] ?? null;
+    const result = await deliver({
+      brand: b.brand,
+      kind: "handover",
+      to: b.customer.email,
+      bookingId: b.id,
+      customerId: b.customerId,
+      userId: opts.userId ?? null,
+      build: (footer) =>
+        handoverMail(
+          {
+            code: b.code,
+            customerName: `${b.customer.firstName} ${b.customer.lastName}`.trim(),
+            plate: b.plate,
+            vehicle: b.vehicle,
+            checkedInAt: formatBerlin(p.createdAt),
+            mileage: p.mileage !== null ? `${p.mileage.toLocaleString("de-DE")} km` : null,
+            receivedBy: p.createdBy.name.split(/\s+/)[0] ?? p.createdBy.name,
+            pickup: formatBerlin(b.departureAt),
+            payment: paymentText(b),
+            signatureCid: sig ? "signature" : null,
+          },
+          footer,
+        ),
+      attachments: sig ? async () => [{ filename: "Unterschrift.png", content: Buffer.from(sig, "base64"), contentType: "image/png", cid: "signature" }] : undefined,
+    });
+    if (result.status === "sent") await db.handoverProtocol.update({ where: { id: p.id }, data: { emailedAt: new Date() } });
+    return result;
+  } catch (e) {
+    console.error("[mail] handover failed:", e);
+    return { status: "failed", reason: short(e) };
+  }
+}
+
+// ───────── Staff: invitation / password link ─────────
+
+/** System e-mail with a one-time link to set a password (no brand, no test mode). */
+export async function sendStaffLink(args: {
+  user: { id: string; name: string; email: string };
+  purpose: "invite" | "reset";
+  link: string;
+  hours: number;
+  role: string;
+  adminId: string;
+}): Promise<SendResult> {
+  return deliver({
+    brand: null,
+    kind: args.purpose === "invite" ? "staff_invite" : "staff_reset",
+    to: args.user.email,
+    userId: args.adminId,
+    redact: args.link,
+    build: (footer) => staffLinkMail({ name: args.user.name, purpose: args.purpose, link: args.link, hours: args.hours, role: args.role }, footer),
+  });
 }
 
 // ───────── Test ─────────

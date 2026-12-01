@@ -190,6 +190,61 @@ export function cancellationMail(d: CancellationMailData, f: MailFooter): Mail {
   return { subject, text, html: layout("Stornierung", html, f) };
 }
 
+// ───────── Handover protocol (check-in) ─────────
+
+export type HandoverMailData = {
+  code: string;
+  customerName: string;
+  plate: string;
+  vehicle: string | null;
+  checkedInAt: string; // "01.12.2026, 10:00"
+  mileage: string | null; // "45.210 km"
+  receivedBy: string; // first name of the employee
+  pickup: string; // planned return "08.12.2026, 18:00"
+  payment: string; // "Bezahlt (Bar)" / "Zahlung bei Abholung"
+  signatureCid: string | null;
+};
+
+export function handoverMail(d: HandoverMailData, f: MailFooter): Mail {
+  const subject = `Übergabeprotokoll ${d.code} – ${f.brandName}`;
+  const rows: [string, string][] = [
+    ["Buchung", d.code],
+    ["Fahrzeug", d.vehicle ? `${d.plate} (${d.vehicle})` : d.plate],
+    ["Übernommen am", d.checkedInAt],
+    ...(d.mileage ? ([["Kilometerstand", d.mileage]] as [string, string][]) : []),
+    ["Übernommen von", d.receivedBy],
+    ["Geplante Rückgabe", d.pickup],
+    ["Zahlung", d.payment],
+  ];
+  const intro = "wir haben Ihr Fahrzeug übernommen. Hier ist das Übergabeprotokoll für Ihre Unterlagen.";
+  const html = `<p style="margin:0 0 12px">Hallo ${esc(d.customerName)},</p>
+<p style="margin:0 0 16px">${esc(intro)}</p>
+<table role="presentation" cellpadding="0" cellspacing="0" style="font-size:14px;margin:0 0 16px">${rows.map(([l, v]) => row(l, v)).join("")}</table>
+${d.signatureCid ? `<div style="font-size:13px;color:${C.muted};margin-bottom:4px">Ihre Unterschrift</div><img src="cid:${esc(d.signatureCid)}" width="240" alt="Unterschrift" style="display:block;border:1px solid ${C.line};border-radius:8px;background:#f8f9fa">` : ""}
+<p style="margin:16px 0 0">Gute Reise! Bei Fragen erreichen Sie uns über die Kontaktdaten unten.</p>`;
+  const text = [`Hallo ${d.customerName},`, "", intro, "", ...rows.map(([l, v]) => `${l}: ${v}`), "", "Gute Reise! Bei Fragen erreichen Sie uns über die Kontaktdaten unten."].join("\n") + textFooter(f);
+  return { subject, text, html: layout("Übergabeprotokoll", html, f) };
+}
+
+// ───────── Staff: invitation / new password ─────────
+
+export type StaffLinkMailData = { name: string; purpose: "invite" | "reset"; link: string; hours: number; role: string };
+
+export function staffLinkMail(d: StaffLinkMailData, f: MailFooter): Mail {
+  const invite = d.purpose === "invite";
+  const subject = invite ? `Ihr Zugang zu ${f.brandName}` : `Neues Passwort für ${f.brandName}`;
+  const sentence = invite
+    ? `Sie wurden als ${d.role} eingeladen. Bitte legen Sie über den folgenden Link Ihr Passwort fest.`
+    : "Über den folgenden Link können Sie ein neues Passwort festlegen.";
+  const note = `Der Link gilt ${d.hours} Stunden und nur einmal. Wenn Sie diese E-Mail nicht erwartet haben, ignorieren Sie sie bitte.`;
+  const html = `<p style="margin:0 0 12px">Hallo ${esc(d.name)},</p>
+<p style="margin:0 0 16px">${esc(sentence)}</p>
+<p style="margin:0 0 16px"><a href="${esc(d.link)}" style="display:inline-block;background:${C.primary};color:#f8f9fa;text-decoration:none;padding:10px 16px;border-radius:8px">Passwort festlegen</a></p>
+<p style="margin:0;color:${C.muted};font-size:13px">${esc(note)}</p>`;
+  const text = [`Hallo ${d.name},`, "", sentence, d.link, "", note].join("\n") + textFooter(f);
+  return { subject, text, html: layout(subject, html, f) };
+}
+
 // ───────── Test ─────────
 
 export function testMail(f: MailFooter, sender: string): Mail {

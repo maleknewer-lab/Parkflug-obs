@@ -12,7 +12,7 @@ import { allowedBrandIds, brandAllowed } from "@/lib/booking/auth";
 import { db } from "@/lib/db";
 import { formatEuro, parseOptionalInt } from "@/lib/rates/form";
 import { syncBookingInvoice } from "@/lib/invoices/server";
-import { sendUnsentInvoice } from "@/lib/notifications/server";
+import { sendHandoverProtocol, sendUnsentInvoice } from "@/lib/notifications/server";
 import { requirePath } from "@/lib/session";
 import {
   canCheckIn,
@@ -132,6 +132,8 @@ export async function checkInAction(fd: FormData) {
   if (!ok) back(code, "error", "Dieses Fahrzeug wurde gerade schon eingecheckt");
   // Paid on site at check-in → invoice now (otherwise at check-out)
   if (method && open > 0) await syncBookingInvoice(booking.id, me.id);
+  // Übergabeprotokoll to the customer (never throws; the brand's test mode applies)
+  await sendHandoverProtocol(booking.id, { userId: me.id });
   back(code, "saved", method && open > 0 ? `Eingecheckt · ${formatEuro(open)} € ${method === "CASH" ? "bar" : "per EC"} kassiert` : "Eingecheckt");
 }
 

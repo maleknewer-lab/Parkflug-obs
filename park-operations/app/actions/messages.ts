@@ -7,7 +7,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { allowedBrandIds, brandAllowed, requireOffice } from "@/lib/booking/auth";
 import { db } from "@/lib/db";
-import { SEND_RESULT_TEXT, sendBookingConfirmation, sendInvoiceEmail } from "@/lib/notifications/server";
+import { SEND_RESULT_TEXT, sendBookingConfirmation, sendHandoverProtocol, sendInvoiceEmail } from "@/lib/notifications/server";
 import { requireRole } from "@/lib/session";
 
 const text = (fd: FormData, n: string) => String(fd.get(n) ?? "").trim();
@@ -43,4 +43,13 @@ export async function sendInvoiceAction(fd: FormData) {
   const ret = text(fd, "returnTo");
   const path = ret.startsWith("/admin/invoices") ? ret : `/admin/bookings/${inv!.bookingId}`;
   back(path, r.status === "sent" ? "saved" : "error", SEND_RESULT_TEXT(r, `Rechnung ${inv!.number}`));
+}
+
+export async function sendHandoverAction(fd: FormData) {
+  const me = await requireOffice();
+  const id = text(fd, "id");
+  const b = await db.booking.findUnique({ where: { id }, select: { brandId: true } });
+  await checkBrand(me.id, b?.brandId);
+  const r = await sendHandoverProtocol(id, { userId: me.id });
+  back(`/admin/bookings/${id}`, r.status === "sent" ? "saved" : "error", SEND_RESULT_TEXT(r, "Übergabeprotokoll"));
 }
