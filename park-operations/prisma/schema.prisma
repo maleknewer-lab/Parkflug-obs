@@ -203,6 +203,14 @@ model Brand {
   openingFloatCents   Int @default(15000) // Wechselgeld
   returningDiscountPct Int @default(0) // Phase 2: optional returning-customer discount on rebook
 
+  // Phase 7.3: price surcharge by lot occupancy (website bookings). Tiers = [{ minPct, surchargePct }]
+  dynamicPricingEnabled Boolean @default(false)
+  dynamicPricingTiers   Json?
+  // Phase 7.2: shuttle capacity per time window (persons per window, arrivals and pickups separately)
+  shuttleCapEnabled       Boolean @default(false)
+  shuttleCapWindowMinutes Int     @default(30)
+  shuttleCapMaxPersons    Int     @default(0)
+
   locations Location[]
   rates     Rate[]
   seasons   Season[]
@@ -282,6 +290,7 @@ model SeasonRange {
   season   Season   @relation(fields: [seasonId], references: [id], onDelete: Cascade)
   startDate DateTime @db.Date
   endDate   DateTime @db.Date
+  yearly    Boolean  @default(true) // true = the same days every year (only day + month count)
 }
 
 // seasonId = null → base price list (valid all year)

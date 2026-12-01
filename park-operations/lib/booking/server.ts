@@ -3,9 +3,15 @@
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import {
+  berlinDateKey,
   calculatePrice,
+  dateColumnKey,
+  peakOccupancyPct,
+  pickPriceTable,
   PricingError,
+  readTiers,
   resolveSettings,
+  surchargeForOccupancy,
   type PriceResult,
   type PricingErrorCode,
 } from "@/lib/pricing";
@@ -22,7 +28,17 @@ const PRICING_ERRORS: Record<PricingErrorCode, string> = {
 export type PricedExtra = { extraId: string; name: string; quantity: number; priceCents: number };
 
 export type PricedBooking =
-  | { ok: true; brandId: string; result: PriceResult; extras: PricedExtra[]; couponId: string | null }
+  | {
+      ok: true;
+      brandId: string;
+      result: PriceResult;
+      extras: PricedExtra[];
+      couponId: string | null;
+      /** season whose price list was used (null = base list) */
+      seasonName: string | null;
+      /** peak lot occupancy used for the surcharge (null = not applied) */
+      occupancyPct: number | null;
+    }
   | { ok: false; error: string };
 
 type PriceFields = Pick<
@@ -36,6 +52,10 @@ export async function computeBookingPrice(args: {
   /** Edit: extras already on the booking keep their old price (snapshot). */
   keepExtraPrices?: Map<string, number>;
   allowInactive?: boolean;
+  /** Website bookings: add the brand's occupancy surcharge (Phase 7.3) when it is switched on. */
+  applyOccupancy?: boolean;
+  /** Re-check of a stored booking: keep the surcharge it was booked with instead of today's occupancy. */
+  fixedSurchargePct?: number;
   now: Date;
 }): Promise<PricedBooking> {
   const err = (error: string): PricedBooking => ({ ok: false, error });
@@ -43,12 +63,29 @@ export async function computeBookingPrice(args: {
 
   const rate = await db.rate.findUnique({
     where: { id: args.rateId },
-    include: { brand: true, priceTables: { where: { seasonId: null } } },
+    include: {
+      brand: { include: { seasons: { where: { active: true }, include: { ranges: true }, orderBy: [{ priority: "desc" }, { name: "asc" }] } } },
+      priceTables: true,
+    },
   });
   if (!rate) return err("Tarif nicht gefunden");
   if (!rate.active && !args.allowInactive) return err("Dieser Tarif ist nicht aktiv");
-  const table = rate.priceTables[0];
-  if (!table) return err("Für diesen Tarif sind noch keine Preise hinterlegt");
+  // Season list by arrival day (Phase 7.1); falls back to the base list
+  const seasons = rate.brand.seasons.map((x) => ({
+    ...x,
+    ranges: x.ranges.map((r) => ({ start: dateColumnKey(r.startDate), end: dateColumnKey(r.endDate), yearly: r.yearly })),
+  }));
+  const picked = pickPriceTable(rate.priceTables, seasons, data.arrivalAt);
+  if (!picked) return err("Für diesen Tarif sind noch keine Preise hinterlegt");
+  const table = picked.table;
+
+  // Occupancy surcharge (Phase 7.3): peak occupancy of the rate's lot over the stay days
+  let surchargePct = args.fixedSurchargePct ?? 0;
+  let occupancyPct: number | null = null;
+  if (args.fixedSurchargePct === undefined && args.applyOccupancy && rate.brand.dynamicPricingEnabled) {
+    occupancyPct = await lotPeakOccupancy(rate.locationId, data.arrivalAt, data.departureAt);
+    surchargePct = surchargeForOccupancy(readTiers(rate.brand.dynamicPricingTiers), occupancyPct);
+  }
 
   // Extras: must belong to the same brand; inactive ones only if already on the booking
   const rows = data.extras.length
@@ -90,18 +127,69 @@ export async function computeBookingPrice(args: {
       settings: resolveSettings(rate.brand, rate),
       extras: extras.map((e) => ({ name: e.name, priceCents: e.priceCents, quantity: e.quantity })),
       coupon,
+      parkingSurchargePct: surchargePct,
       now: args.now,
     });
-    return { ok: true, brandId: rate.brandId, result, extras, couponId };
+    return { ok: true, brandId: rate.brandId, result, extras, couponId, seasonName: picked.season?.name ?? null, occupancyPct };
   } catch (e) {
     if (e instanceof PricingError) return err(PRICING_ERRORS[e.code]);
     throw e;
   }
 }
 
+/** Berlin day keys from arrival to departure (both included). */
+export function stayDayKeys(arrival: Date, departure: Date): string[] {
+  const from = berlinDateKey(arrival);
+  const to = berlinDateKey(departure);
+  const keys: string[] = [];
+  for (let t = Date.parse(`${from}T00:00:00Z`); keys.length < 400; t += 86_400_000) {
+    const k = new Date(t).toISOString().slice(0, 10);
+    if (k > to) break;
+    keys.push(k);
+  }
+  return keys;
+}
+
+/** Highest occupancy (%) of a lot on the stay days; cancelled bookings never count. 0 without capacity. */
+export async function lotPeakOccupancy(locationId: string, arrival: Date, departure: Date): Promise<number> {
+  const location = await db.location.findUnique({ where: { id: locationId }, select: { capacity: true } });
+  if (!location || location.capacity <= 0) return 0;
+  const keys = stayDayKeys(arrival, departure);
+  const rows = await db.booking.findMany({
+    where: {
+      rate: { locationId },
+      status: { not: "cancelled" },
+      arrivalAt: { lte: new Date(departure.getTime() + 86_400_000) },
+      departureAt: { gte: new Date(arrival.getTime() - 86_400_000) },
+    },
+    select: { arrivalAt: true, departureAt: true },
+  });
+  const counts = keys.map((k) => rows.filter((b) => berlinDateKey(b.arrivalAt) <= k && berlinDateKey(b.departureAt) >= k).length);
+  return peakOccupancyPct(counts, location.capacity);
+}
+
+/** Surcharge stored with a booking (0 for older bookings). */
+export function storedSurchargePct(priceBreakdown: unknown): number {
+  const v = (priceBreakdown as { parkingSurchargePct?: unknown } | null)?.parkingSurchargePct;
+  return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 100 ? v : 0;
+}
+
+/** Occupancy stored with a website booking (null when none). */
+export function storedOccupancy(priceBreakdown: unknown): number | null {
+  const v = (priceBreakdown as { occupancyPct?: unknown } | null)?.occupancyPct;
+  return typeof v === "number" ? v : null;
+}
+
 /** JSON stored in Booking.priceBreakdown (shown on the booking page, later on the invoice). */
-export function breakdownJson(result: PriceResult, manualPriceCents: number | null): Prisma.InputJsonObject {
+export function breakdownJson(
+  result: PriceResult,
+  manualPriceCents: number | null,
+  meta: { seasonName?: string | null; occupancyPct?: number | null } = {},
+): Prisma.InputJsonObject {
   return {
+    seasonName: meta.seasonName ?? null,
+    occupancyPct: meta.occupancyPct ?? null,
+    parkingSurchargePct: result.parkingSurchargePct,
     days: result.days,
     persons: result.persons,
     lines: result.lines.map((l) => ({ ...l })),
@@ -126,6 +214,7 @@ export type BookingForPricing = {
   oversize: boolean;
   coupon: { code: string } | null;
   extras: { extraId: string; quantity: number; priceCents: number }[];
+  priceBreakdown?: unknown;
 };
 
 /**
@@ -149,6 +238,7 @@ export function recomputeStoredBooking(b: BookingForPricing): Promise<PricedBook
     },
     keepExtraPrices: new Map(b.extras.map((e) => [e.extraId, e.priceCents])),
     allowInactive: true,
+    fixedSurchargePct: storedSurchargePct(b.priceBreakdown),
     now: b.createdAt,
   });
 }

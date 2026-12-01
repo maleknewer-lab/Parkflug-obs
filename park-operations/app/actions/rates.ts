@@ -18,10 +18,14 @@ import {
   parseIntIn,
   parseOptionalEuro,
   parseOptionalInt,
+  parseColor,
+  parseDateInput,
+  parsePastedPrices,
   parsePriceTable,
   parseTriBool,
   parseVatPercent,
 } from "@/lib/rates/form";
+import { adjustTable, parseTiers, readTiers } from "@/lib/pricing";
 import { requireRole } from "@/lib/session";
 
 const LIST = "/admin/rates";
@@ -33,7 +37,9 @@ function text(fd: FormData, name: string): string {
 /** Back to the list, staying on the brand the admin was editing (hidden field `returnBrand`). */
 function listFor(fd: FormData): string {
   const b = String(fd.get("returnBrand") ?? "");
-  return /^[a-z0-9]{10,40}$/i.test(b) ? `${LIST}?brand=${b}` : LIST;
+  if (!/^[a-z0-9]{10,40}$/i.test(b)) return LIST;
+  const season = String(fd.get("returnSeason") ?? "");
+  return `${LIST}?brand=${b}${/^[a-z0-9]{10,40}$/i.test(season) ? `&season=${season}` : ""}`;
 }
 
 function back(path: string, kind: "saved" | "error", message = "1"): never {
@@ -331,30 +337,207 @@ export async function updateRateAction(fd: FormData) {
   back(path, "saved", "Tarif gespeichert");
 }
 
+/**
+ * Saves one price table of a rate: the base list (seasonId "") or a season list (Phase 7.1).
+ * Input: the 30-field grid, or `paste` = 30 values pasted from a spreadsheet column.
+ */
 export async function savePriceTableAction(fd: FormData) {
   const me = await requireRole("admin");
   const id = text(fd, "id");
-  const path = `${LIST}/${id}`;
-  const rate = await db.rate.findUnique({
-    where: { id },
-    include: { priceTables: { where: { seasonId: null } } },
-  });
+  const seasonId = text(fd, "seasonId") || null;
+  const path = text(fd, "from") === "list" ? listFor(fd) : `${LIST}/${id}${seasonId ? `?season=${seasonId}` : ""}`;
+  const rate = await db.rate.findUnique({ where: { id }, include: { priceTables: true } });
   if (!rate) back(listFor(fd), "error", "Tarif nicht gefunden");
+  if (seasonId && !(await db.season.findFirst({ where: { id: seasonId, brandId: rate.brandId } }))) back(path, "error", "Saison nicht gefunden");
 
-  const parsed = parsePriceTable((n) => text(fd, n));
-  if (!parsed.ok) back(path, "error", parsed.error);
+  let data: { dayPriceCents: number[]; extraDayCents: number };
+  const existing = rate.priceTables.find((t) => t.seasonId === seasonId);
+  if (fd.has("paste")) {
+    const p = parsePastedPrices(text(fd, "paste"));
+    if (!p.ok) back(path, "error", p.error);
+    const extra = p.extraDayCents ?? existing?.extraDayCents ?? rate.priceTables.find((t) => t.seasonId === null)?.extraDayCents;
+    if (!extra) back(path, "error", "Bitte 31 Werte einfügen (der 31. = Preis je weiterer Tag)");
+    data = { dayPriceCents: p.dayPriceCents, extraDayCents: extra };
+  } else {
+    const parsed = parsePriceTable((n) => text(fd, n));
+    if (!parsed.ok) back(path, "error", parsed.error);
+    data = { dayPriceCents: parsed.dayPriceCents, extraDayCents: parsed.extraDayCents };
+  }
+  await writeTable(me.id, rate.id, seasonId, existing ?? null, data);
+  back(path, "saved", "Preise gespeichert");
+}
 
-  const data = { dayPriceCents: parsed.dayPriceCents, extraDayCents: parsed.extraDayCents };
-  const existing = rate.priceTables[0];
+async function writeTable(
+  userId: string,
+  rateId: string,
+  seasonId: string | null,
+  existing: { id: string; dayPriceCents: number[]; extraDayCents: number } | null,
+  data: { dayPriceCents: number[]; extraDayCents: number },
+) {
   if (existing) {
     const changes = diffFields(existing, data, ["dayPriceCents", "extraDayCents"]);
     await db.priceTable.update({ where: { id: existing.id }, data });
-    await log(me.id, "Rate", id, "update_prices", changes);
+    await log(userId, "Rate", rateId, "update_prices", { ...changes, ...(seasonId ? { seasonId: { from: seasonId, to: seasonId } } : {}) });
   } else {
-    await db.priceTable.create({ data: { rateId: id, seasonId: null, ...data } });
-    await log(me.id, "Rate", id, "create_prices", { dayPriceCents: { from: null, to: data.dayPriceCents } });
+    await db.priceTable.create({ data: { rateId, seasonId, ...data } });
+    await log(userId, "Rate", rateId, "create_prices", { seasonId: { from: null, to: seasonId }, dayPriceCents: { from: null, to: data.dayPriceCents } });
   }
-  back(path, "saved", "Preise gespeichert");
+}
+
+/**
+ * "Aus Grundpreis + X %" (source base) or "Alle ± X %" (source self) for one table of a rate.
+ * Rounded to whole euros unless the box is unticked.
+ */
+export async function adjustPriceTableAction(fd: FormData) {
+  const me = await requireRole("admin");
+  const id = text(fd, "id");
+  const seasonId = text(fd, "seasonId") || null;
+  const path = listFor(fd);
+  const rate = await db.rate.findUnique({ where: { id }, include: { priceTables: true } });
+  if (!rate) back(path, "error", "Tarif nicht gefunden");
+  const pctText = text(fd, "pct").replace(",", ".").replace("%", "").trim();
+  const pct = /^[+-]?\d{1,3}(\.\d)?$/.test(pctText) ? Number(pctText) : NaN;
+  if (!(pct >= -90 && pct <= 300)) back(path, "error", "Prozent: Zahl zwischen -90 und 300");
+  const target = rate.priceTables.find((t) => t.seasonId === seasonId) ?? null;
+  const source = text(fd, "source") === "self" ? target : rate.priceTables.find((t) => t.seasonId === null);
+  if (!source) back(path, "error", "Zuerst die Grundpreise speichern");
+  if (seasonId && !(await db.season.findFirst({ where: { id: seasonId, brandId: rate.brandId } }))) back(path, "error", "Saison nicht gefunden");
+  await writeTable(me.id, rate.id, seasonId, target, adjustTable(source, pct, fd.get("roundEuro") === "on"));
+  back(path, "saved", `${rate.name}: Preise ${pct >= 0 ? "+" : ""}${String(pct).replace(".", ",")} % übernommen`);
+}
+
+/** Removes a season list of a rate: in that season the base list applies again. */
+export async function deleteSeasonTableAction(fd: FormData) {
+  const me = await requireRole("admin");
+  const id = text(fd, "id");
+  const seasonId = text(fd, "seasonId");
+  const path = listFor(fd);
+  const t = await db.priceTable.findFirst({ where: { rateId: id, seasonId } });
+  if (!seasonId || !t) back(path, "error", "Saisonpreisliste nicht gefunden");
+  await db.priceTable.delete({ where: { id: t.id } });
+  await log(me.id, "Rate", id, "delete_prices", { seasonId: { from: seasonId, to: null }, dayPriceCents: { from: t.dayPriceCents, to: null } });
+  back(path, "saved", "Saisonpreisliste entfernt – in dieser Saison gilt der Grundpreis");
+}
+
+// ───────── Seasons (Phase 7.1) ─────────
+const MAX_RANGES = 6;
+
+export async function createSeasonAction(fd: FormData) {
+  const me = await requireRole("admin");
+  const brandId = text(fd, "brandId");
+  const name = text(fd, "name");
+  const path = listFor(fd);
+  if (!(await db.brand.findUnique({ where: { id: brandId } }))) back(path, "error", "Marke nicht gefunden");
+  if (name.length < 2 || name.length > 40) back(path, "error", "Saison: Name 2–40 Zeichen");
+  const lowest = await db.season.findFirst({ where: { brandId }, orderBy: { priority: "asc" } });
+  // New seasons go to the bottom of the list (lowest priority)
+  const season = await db.season.create({
+    data: { brandId, name, color: parseColor(text(fd, "color")) ?? "#4f7fb8", priority: lowest ? lowest.priority - 1 : 0 },
+  });
+  await log(me.id, "Season", season.id, "create", { name: { from: null, to: name } });
+  back(path, "saved", `Saison „${name}“ angelegt – jetzt Zeitraum eintragen`);
+}
+
+export async function saveSeasonAction(fd: FormData) {
+  const me = await requireRole("admin");
+  const id = text(fd, "id");
+  const path = listFor(fd);
+  const season = await db.season.findUnique({ where: { id }, include: { ranges: true } });
+  if (!season) back(path, "error", "Saison nicht gefunden");
+  const name = text(fd, "name");
+  if (name.length < 2 || name.length > 40) back(path, "error", "Saison: Name 2–40 Zeichen");
+  const ranges: { startDate: Date; endDate: Date; yearly: boolean }[] = [];
+  for (let i = 0; i < MAX_RANGES; i++) {
+    const a = text(fd, `from_${i}`);
+    const b = text(fd, `to_${i}`);
+    if (a === "" && b === "") continue;
+    const startDate = parseDateInput(a);
+    const endDate = parseDateInput(b);
+    if (!startDate || !endDate) back(path, "error", `${name}: Zeitraum ${i + 1} braucht „von“ und „bis“`);
+    const yearly = fd.get(`yearly_${i}`) === "on";
+    // A one-off range must not end before it starts; a yearly one may wrap over New Year (01.11 – 31.03)
+    if (!yearly && endDate < startDate) back(path, "error", `${name}: Zeitraum ${i + 1} endet vor dem Beginn`);
+    ranges.push({ startDate, endDate, yearly });
+  }
+  const next = { name, color: parseColor(text(fd, "color")) ?? season.color, active: fd.get("active") === "on" };
+  const changes: Record<string, { from: unknown; to: unknown }> = diffFields(season, next, ["name", "color", "active"]);
+  const fmt = (r: { startDate: Date; endDate: Date; yearly: boolean }) =>
+    `${r.startDate.toISOString().slice(0, 10)}–${r.endDate.toISOString().slice(0, 10)}${r.yearly ? " jährlich" : ""}`;
+  const before = season.ranges.map(fmt).sort();
+  const after = ranges.map(fmt).sort();
+  if (JSON.stringify(before) !== JSON.stringify(after)) changes.ranges = { from: before, to: after };
+  await db.$transaction([
+    db.season.update({ where: { id }, data: next }),
+    db.seasonRange.deleteMany({ where: { seasonId: id } }),
+    ...(ranges.length ? [db.seasonRange.createMany({ data: ranges.map((r) => ({ ...r, seasonId: id })) })] : []),
+  ]);
+  await log(me.id, "Season", id, "update", changes);
+  back(path, "saved", `Saison „${name}“ gespeichert`);
+}
+
+/** "↑": swaps the priority with the season above (the upper one wins on overlap). */
+export async function moveSeasonUpAction(fd: FormData) {
+  const me = await requireRole("admin");
+  const id = text(fd, "id");
+  const path = listFor(fd);
+  const season = await db.season.findUnique({ where: { id } });
+  if (!season) back(path, "error", "Saison nicht gefunden");
+  const list = await db.season.findMany({ where: { brandId: season.brandId }, orderBy: [{ priority: "desc" }, { name: "asc" }] });
+  const i = list.findIndex((x) => x.id === id);
+  if (i <= 0) back(path, "saved", "Saison steht schon oben");
+  // Renumber the whole list so equal priorities can never tie
+  const order = [...list];
+  [order[i - 1], order[i]] = [order[i], order[i - 1]];
+  await db.$transaction(order.map((x, n) => db.season.update({ where: { id: x.id }, data: { priority: order.length - n } })));
+  await log(me.id, "Season", id, "priority", { priority: { from: i + 1, to: i } });
+  back(path, "saved", `„${season.name}“ nach oben verschoben`);
+}
+
+export async function deleteSeasonAction(fd: FormData) {
+  const me = await requireRole("admin");
+  const id = text(fd, "id");
+  const path = `${LIST}?brand=${String(fd.get("returnBrand") ?? "")}`;
+  const season = await db.season.findUnique({ where: { id }, include: { priceTables: { select: { id: true } } } });
+  if (!season) back(listFor(fd), "error", "Saison nicht gefunden");
+  await db.$transaction([db.priceTable.deleteMany({ where: { seasonId: id } }), db.season.delete({ where: { id } })]);
+  await log(me.id, "Season", id, "delete", { name: { from: season.name, to: null }, priceTables: { from: season.priceTables.length, to: 0 } });
+  back(path, "saved", `Saison „${season.name}“ gelöscht`);
+}
+
+// ───────── Occupancy pricing (Phase 7.3) + shuttle capacity (Phase 7.2) ─────────
+export async function updateBrandDynamicAction(fd: FormData) {
+  const me = await requireRole("admin");
+  const id = text(fd, "id");
+  const path = listFor(fd);
+  const brand = await db.brand.findUnique({ where: { id } });
+  if (!brand) back(path, "error", "Marke nicht gefunden");
+  const parsed = parseTiers((n) => text(fd, n));
+  if (!parsed.ok) back(path, "error", parsed.error);
+  const enabled = fd.get("enabled") === "on";
+  if (enabled && parsed.tiers.length === 0) back(path, "error", "Mindestens eine Stufe eintragen");
+  const before = { dynamicPricingEnabled: brand.dynamicPricingEnabled, dynamicPricingTiers: readTiers(brand.dynamicPricingTiers) };
+  const next = { dynamicPricingEnabled: enabled, dynamicPricingTiers: parsed.tiers };
+  await db.brand.update({ where: { id }, data: { dynamicPricingEnabled: enabled, dynamicPricingTiers: parsed.tiers as unknown as Prisma.InputJsonArray } });
+  await log(me.id, "Brand", id, "update_dynamic_pricing", diffFields(before, next, ["dynamicPricingEnabled", "dynamicPricingTiers"]));
+  back(path, "saved", "Preisautomatik gespeichert");
+}
+
+export async function updateBrandShuttleCapAction(fd: FormData) {
+  const me = await requireRole("admin");
+  const id = text(fd, "id");
+  const path = listFor(fd);
+  const brand = await db.brand.findUnique({ where: { id } });
+  if (!brand) back(path, "error", "Marke nicht gefunden");
+  const windowMinutes = parseIntIn(text(fd, "windowMinutes"), 10, 240);
+  const maxPersons = parseIntIn(text(fd, "maxPersons"), 0, 999);
+  if (windowMinutes === null || 1440 % windowMinutes !== 0) back(path, "error", "Zeitfenster: 10–240 Minuten, z. B. 15, 30 oder 60");
+  if (maxPersons === null) back(path, "error", "Personen je Zeitfenster: 0–999");
+  const enabled = fd.get("enabled") === "on";
+  if (enabled && maxPersons === 0) back(path, "error", "Zum Einschalten die Personen je Zeitfenster eintragen");
+  const next = { shuttleCapEnabled: enabled, shuttleCapWindowMinutes: windowMinutes, shuttleCapMaxPersons: maxPersons };
+  await db.brand.update({ where: { id }, data: next });
+  await log(me.id, "Brand", id, "update_shuttle_capacity", diffFields(brand, next, ["shuttleCapEnabled", "shuttleCapWindowMinutes", "shuttleCapMaxPersons"]));
+  back(path, "saved", "Shuttle-Kapazität gespeichert");
 }
 
 // ───────── Extras ─────────

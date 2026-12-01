@@ -4,6 +4,7 @@
 import { db } from "@/lib/db";
 import { formatBerlin, type PriceResult } from "@/lib/pricing";
 import { checkLeadTime } from "./rules";
+import { checkWindow, windowFullMessage, type Ride } from "./capacity";
 import { parseQuoteParams, type QuoteData } from "./quote";
 import { computeBookingPrice, type PricedExtra } from "./server";
 
@@ -21,6 +22,9 @@ export async function loadPublicBrand(slug: string) {
       privacyUrl: true,
       minLeadHours: true,
       freeCancelHours: true,
+      shuttleCapEnabled: true,
+      shuttleCapWindowMinutes: true,
+      shuttleCapMaxPersons: true,
       whatsappEnabled: true,
       company: { select: { smallBusiness: true } },
       whatsappPhoneNumberId: true,
@@ -56,6 +60,8 @@ export type PublicQuote =
       brandId: string;
       extras: PricedExtra[];
       couponId: string | null;
+      seasonName: string | null;
+      occupancyPct: number | null;
     };
 
 /** `get` reads one query parameter as a string ("" when missing). `now` is passed in (testable). */
@@ -85,7 +91,13 @@ export async function quoteForBrand(
     };
   }
 
-  const priced = await computeBookingPrice({ rateId: data.rateId, data, now });
+  // Shuttle capacity per time window (Phase 7.2, only when the brand switched it on)
+  if (rate.service === "SHUTTLE" && brand.shuttleCapEnabled) {
+    const full = await shuttleWindowError(brand, data);
+    if (full) return { state: "error", error: full };
+  }
+
+  const priced = await computeBookingPrice({ rateId: data.rateId, data, applyOccupancy: true, now });
   if (!priced.ok) return { state: "error", error: priced.error };
   return {
     state: "ok",
@@ -95,7 +107,28 @@ export async function quoteForBrand(
     brandId: priced.brandId,
     extras: priced.extras,
     couponId: priced.couponId,
+    seasonName: priced.seasonName,
+    occupancyPct: priced.occupancyPct,
   };
+}
+
+/** German error when the arrival or pickup window of the shuttle is full, else null. */
+async function shuttleWindowError(brand: PublicBrand, data: QuoteData): Promise<string | null> {
+  const cap = { enabled: brand.shuttleCapEnabled, windowMinutes: brand.shuttleCapWindowMinutes, maxPersons: brand.shuttleCapMaxPersons };
+  const persons = data.adults + data.kids;
+  const dayAround = (d: Date) => ({ gte: new Date(d.getTime() - 86_400_000), lte: new Date(d.getTime() + 86_400_000) });
+  const base = { brandId: brand.id, status: { not: "cancelled" as const }, rate: { service: "SHUTTLE" as const } };
+  const [arr, dep] = await Promise.all([
+    db.booking.findMany({ where: { ...base, arrivalAt: dayAround(data.arrivalAt) }, select: { arrivalAt: true, adults: true, kids: true } }),
+    db.booking.findMany({ where: { ...base, departureAt: dayAround(data.departureAt) }, select: { departureAt: true, adults: true, kids: true } }),
+  ]);
+  const arrivals: Ride[] = arr.map((b) => ({ at: b.arrivalAt, persons: b.adults + b.kids }));
+  const pickups: Ride[] = dep.map((b) => ({ at: b.departureAt, persons: b.adults + b.kids }));
+  const a = checkWindow(cap, data.arrivalAt, persons, arrivals);
+  if (!a.ok) return windowFullMessage("arrival", a);
+  const p = checkWindow(cap, data.departureAt, persons, pickups);
+  if (!p.ok) return windowFullMessage("pickup", p);
+  return null;
 }
 
 /** Like quoteForBrand, but an unexpected failure (database, bug) is logged with its real cause and shown

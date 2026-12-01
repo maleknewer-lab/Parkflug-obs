@@ -2,7 +2,6 @@ import Link from "next/link";
 import {
   createExtraAction,
   createRateAction,
-  savePriceTableAction,
   saveExtraAction,
   sendTestEmailAction,
   sendTestWhatsappAction,
@@ -21,15 +20,16 @@ import { flightApiReady } from "@/lib/flights/client";
 import { WA_TEMPLATES, waEnvStatus } from "@/lib/whatsapp/rules";
 import { formatEuro, formatVatPercent } from "@/lib/rates/form";
 import { requireRole } from "@/lib/session";
-import { Check, Field, LOT_LABEL, Message, SERVICE_LABEL, TextArea } from "./ui";
+import { Check, Field, LOT_LABEL, Message, TextArea } from "./ui";
+import { DynamicPricingCard, RatePriceCard, SeasonsCard, ShuttleCapCard } from "./pricing-parts";
 
 // Tarife & Preise (admin only), laid out like the approved prototype:
 // header → brand switch → Personen & Kindersitze / Regeln → one card per rate with its price grid → extras → links, payment.
-// Seasons and occupancy pricing come in Phase 7. Every form sends `returnBrand` so saving stays on the same brand.
+// Seasons (`?season=` picks the price list shown in every rate card), occupancy pricing and shuttle capacity: Phase 7. Every form sends `returnBrand` so saving stays on the same brand.
 export default async function RatesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ saved?: string; error?: string; brand?: string }>;
+  searchParams: Promise<{ saved?: string; error?: string; brand?: string; season?: string }>;
 }) {
   await requireRole("admin");
   const sp = await searchParams;
@@ -41,8 +41,9 @@ export default async function RatesPage({
         locations: { orderBy: { name: "asc" } },
         rates: {
           orderBy: [{ sort: "asc" }, { name: "asc" }],
-          include: { location: true, priceTables: { where: { seasonId: null } } },
+          include: { location: true, priceTables: true },
         },
+        seasons: { include: { ranges: { orderBy: { startDate: "asc" } } }, orderBy: [{ priority: "desc" }, { name: "asc" }] },
         extras: { orderBy: { name: "asc" } },
         paymentAccount: { select: { name: true } },
       },
@@ -51,12 +52,13 @@ export default async function RatesPage({
   ]);
 
   const b = brands.find((x) => x.id === sp.brand) ?? brands[0];
+  const season = b?.seasons.find((x) => x.id === sp.season) ?? null;
 
   const head = (
     <div className="ui-ph">
       <div>
         <h1>Tarife &amp; Preise</h1>
-        <p>Grundpreis gilt das ganze Jahr. Alle Preise in Euro, z. B. 12,50. Saisonpreise und Preisautomatik folgen in Phase 7.</p>
+        <p>Grundpreis gilt das ganze Jahr. Saisonpreise gelten, wenn das Ankunftsdatum im Zeitraum liegt. Alle Preise in Euro, z. B. 12,50.</p>
       </div>
     </div>
   );
@@ -141,45 +143,16 @@ export default async function RatesPage({
         <div><button className="btn" type="submit">Speichern</button></div>
       </form>
 
-      {/* Tarife: eine Karte je Tarif mit Preisgitter */}
+      <SeasonsCard brandId={b.id} seasons={b.seasons} selected={season?.id ?? null} now={new Date()} />
+
+      {/* Tarife: eine Karte je Tarif mit Preisgitter (Grundpreis / Saison) */}
       {b.rates.length === 0 && <div className="card pad ui-meta">Noch kein Tarif für diese Marke.</div>}
-      {b.rates.map((r) => {
-        const t = r.priceTables[0];
-        return (
-          <form key={r.id} action={savePriceTableAction} className="card pad ui-stack" style={{ opacity: r.active ? 1 : 0.8 }}>
-            <input type="hidden" name="id" value={r.id} />
-            <input type="hidden" name="from" value="list" />
-            {hidden}
-            <div className="ui-sec-t" style={{ marginBottom: 0 }}>
-              <div>
-                <div className="big">{r.name}</div>
-                <div className="ui-meta">
-                  {SERVICE_LABEL[r.service]} · {LOT_LABEL[r.lotType]} · {r.location.name}
-                </div>
-              </div>
-              <span style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                <span className={`ui-chip ${r.active ? "ok" : "warn"}`}>{r.active ? "aktiv" : "inaktiv"}</span>
-                <Link className="btn soft sm" href={`/admin/rates/${r.id}`}>Einstellungen</Link>
-              </span>
-            </div>
-            <div className="ui-meta">Grundpreis: gilt immer, wenn keine Saison zutrifft. Preis für die gesamte Dauer, Anreise- und Abreisetag zählen mit.</div>
-            {!t && <div className="ui-banner">Noch keine Preise: alle 30 Felder ausfüllen, danach kann der Tarif aktiviert werden.</div>}
-            <div className="ui-ptable">
-              {Array.from({ length: 30 }, (_, i) => (
-                <label key={i}>
-                  {i + 1} {i === 0 ? "Tag" : "Tage"}
-                  <input name={`d${i + 1}`} inputMode="decimal" autoComplete="off" defaultValue={t ? formatEuro(t.dayPriceCents[i]) : ""} />
-                </label>
-              ))}
-              <label>
-                Jeder weitere
-                <input name="extra" inputMode="decimal" autoComplete="off" defaultValue={t ? formatEuro(t.extraDayCents) : ""} />
-              </label>
-            </div>
-            <div><button className="btn" type="submit">Preise speichern</button></div>
-          </form>
-        );
-      })}
+      {b.rates.map((r) => (
+        <RatePriceCard key={r.id} brandId={b.id} rate={r} seasons={b.seasons} selected={season} />
+      ))}
+
+      <DynamicPricingCard brand={b} />
+      <ShuttleCapCard brand={b} />
 
       {/* Neuer Tarif */}
       <section className="card pad">
@@ -349,12 +322,13 @@ export default async function RatesPage({
           ))}
           <div className="ui-kv"><span className="ui-mono">AERODATABOX_API_KEY (Flugstatus)</span><span>{flightApiReady() ? "✅" : "❌"}</span></div>
           <details className="ui-details">
-            <summary>Vorlagen, die in Meta angelegt werden müssen (Kategorie „Utility“, Sprache Deutsch)</summary>
+            <summary>Vorlagen, die in Meta angelegt werden müssen (Sprache Deutsch, Kategorie je Vorlage)</summary>
             <div className="ui-stack" style={{ paddingTop: 12 }}>
               {Object.values(WA_TEMPLATES).map((t) => (
                 <div key={t.name} className="ui-stack" style={{ gap: 2 }}>
-                  <b className="ui-mono">{t.name}</b>
+                  <b className="ui-mono">{t.name} <span className="ui-chip">{t.category === "UTILITY" ? "Utility" : "Marketing"}</span></b>
                   <span>{t.text}</span>
+                  {t.footer && <span className="ui-meta">Fußzeile: {t.footer}</span>}
                   <span className="ui-meta">{t.params.map((p, i) => `{{${i + 1}}} = ${p}`).join(" · ")}</span>
                 </div>
               ))}

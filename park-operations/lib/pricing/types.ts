@@ -48,6 +48,8 @@ export type PriceInput = {
   coupon?: CouponInput | null;
   /** Optional returning-customer discount (percent). Not stacked with a coupon: the larger one wins. */
   returningDiscountPct?: number;
+  /** Occupancy surcharge (Phase 7.3) in % on the parking price; the parking line already contains it. */
+  parkingSurchargePct?: number;
   /** "Now", passed in so the function stays pure (used for coupon validity). */
   now: Date;
 };
@@ -77,6 +79,8 @@ export type PriceResult = {
   discountCents: number;
   discountSource: "coupon" | "returning" | null;
   totalCents: number;
+  /** occupancy surcharge contained in the parking line (0 = none) */
+  parkingSurchargePct: number;
 };
 
 export type PricingErrorCode =

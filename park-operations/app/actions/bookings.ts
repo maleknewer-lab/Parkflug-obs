@@ -14,7 +14,7 @@ import {
   generateUniqueBookingCode,
 } from "@/lib/booking";
 import { parseBookingForm } from "@/lib/booking/form";
-import { breakdownJson, computeBookingPrice, recomputeStoredBooking } from "@/lib/booking/server";
+import { breakdownJson, computeBookingPrice, recomputeStoredBooking, storedOccupancy, storedSurchargePct } from "@/lib/booking/server";
 import { manualPriceOf } from "@/lib/booking/values";
 import { db } from "@/lib/db";
 import { syncBookingInvoice } from "@/lib/invoices/server";
@@ -77,6 +77,7 @@ async function createBooking(fd: FormData) {
 
   const priced = await computeBookingPrice({ rateId, data: d, now: new Date() });
   if (!priced.ok) fail(priced.error);
+  const meta = { seasonName: priced.seasonName, occupancyPct: null };
   const priceCents = d.manualPriceCents ?? priced.result.totalCents;
 
   const code = await generateUniqueBookingCode(
@@ -129,7 +130,7 @@ async function createBooking(fd: FormData) {
         whatsappOptInAt: d.whatsapp && d.phone ? new Date() : null,
         priceCents,
         discountCents: priced.result.discountCents,
-        priceBreakdown: breakdownJson(priced.result, d.manualPriceCents),
+        priceBreakdown: breakdownJson(priced.result, d.manualPriceCents, meta),
         paid: d.paid,
         paymentMethod: d.paymentMethod,
         couponId: priced.couponId,
@@ -248,9 +249,11 @@ async function updateBooking(fd: FormData) {
     data: d,
     keepExtraPrices: new Map(booking.extras.map((e) => [e.extraId, e.priceCents])),
     allowInactive: true,
+    fixedSurchargePct: storedSurchargePct(booking.priceBreakdown),
     now: couponChanged ? new Date() : booking.createdAt,
   });
   if (!priced.ok) fail(priced.error);
+  const meta = { seasonName: priced.seasonName, occupancyPct: storedOccupancy(booking.priceBreakdown) };
 
   const next = {
     rateId,
@@ -305,7 +308,7 @@ async function updateBooking(fd: FormData) {
     priceUpdate = {
       priceCents: d.manualPriceCents,
       discountCents: priced.result.discountCents,
-      priceBreakdown: breakdownJson(priced.result, d.manualPriceCents),
+      priceBreakdown: breakdownJson(priced.result, d.manualPriceCents, meta),
     };
     changes.priceCents = { from: booking.priceCents, to: priceUpdate.priceCents };
   }
@@ -356,7 +359,7 @@ export async function applyPriceAction(fd: FormData) {
     data: {
       priceCents,
       discountCents: priced.result.discountCents,
-      priceBreakdown: breakdownJson(priced.result, null),
+      priceBreakdown: breakdownJson(priced.result, null, { seasonName: priced.seasonName, occupancyPct: storedOccupancy(booking.priceBreakdown) }),
     },
   });
   await log(me.id, id, "apply_price", {

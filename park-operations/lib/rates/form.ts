@@ -71,3 +71,37 @@ export function parsePriceTable(get: (name: string) => string): PriceTableParse 
   if (extraDayCents <= 0) return { ok: false, error: "Preis pro Zusatztag muss größer als 0 sein" };
   return { ok: true, dayPriceCents, extraDayCents };
 }
+
+/**
+ * Prices pasted from a spreadsheet column or typed as a list: 30 day prices, optionally a 31st value =
+ * price per extra day. Separators: line breaks, tabs, semicolons or spaces ("15", "15,00", "15 €").
+ */
+export function parsePastedPrices(input: string): { ok: true; dayPriceCents: number[]; extraDayCents: number | null } | { ok: false; error: string } {
+  const parts = input
+    .replace(/€/g, " ")
+    .split(/[\s;|]+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length !== 30 && parts.length !== 31) return { ok: false, error: `30 Preise (optional 31. = Zusatztag) erwartet, gefunden: ${parts.length}` };
+  const cents: number[] = [];
+  for (const [i, p] of parts.entries()) {
+    const c = parseEuro(p);
+    if (c === null || c <= 0) return { ok: false, error: `Wert ${i + 1} („${p.slice(0, 12)}“) ist kein gültiger Preis` };
+    cents.push(c);
+  }
+  return { ok: true, dayPriceCents: cents.slice(0, 30), extraDayCents: cents.length === 31 ? cents[30] : null };
+}
+
+/** "YYYY-MM-DD" from <input type="date"> → Date at UTC midnight (for @db.Date columns), or null. */
+export function parseDateInput(input: string): Date | null {
+  const s = input.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+  const d = new Date(`${s}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== s ? null : d;
+}
+
+/** "#c0894a" colour from <input type="color">, else null. */
+export function parseColor(input: string): string | null {
+  const s = input.trim().toLowerCase();
+  return /^#[0-9a-f]{6}$/.test(s) ? s : null;
+}

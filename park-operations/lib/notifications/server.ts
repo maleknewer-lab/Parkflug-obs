@@ -15,7 +15,7 @@ import { reviewDue, unsubscribeUrl } from "./unsubscribe";
 import { qrPng } from "./qr";
 import { bookingQrText, contactOf, deliveryDecision, liveAllowed, resolveSender, systemSender } from "./rules";
 import { sendWaMessage } from "@/lib/whatsapp/client";
-import { helloWorldPayload, templateBody, templatePayload, toWaNumber, type TemplateKey } from "@/lib/whatsapp/rules";
+import { cancellationNote, helloWorldPayload, templateBody, templatePayload, toWaNumber, type TemplateKey } from "@/lib/whatsapp/rules";
 import {
   bookingConfirmationMail,
   arrivalReminderMail,
@@ -332,7 +332,7 @@ export async function sendReviewRequests(now = new Date(), limit = 50): Promise<
       departureAt: { gte: new Date(now.getTime() - 14 * 86_400_000) },
       brand: { reviewEnabled: true, reviewUrl: { not: null } },
       customer: { emailOptOutAt: null },
-      messages: { none: { kind: "review" } },
+      messages: { none: { kind: { in: ["review", "wa_review"] } } },
     },
     include: {
       customer: true,
@@ -347,6 +347,24 @@ export async function sendReviewRequests(now = new Date(), limit = 50): Promise<
     if (sent >= limit) break;
     const out = b.activity[0]?.createdAt;
     if (!out || !b.brand.reviewUrl || !reviewDue(out, b.brand.reviewDelayHours, now)) continue;
+    // WhatsApp only with the customer's explicit marketing opt-in (Customer.smsOptInAt, never pre-ticked)
+    // and the number the opt-in was given for; otherwise the e-mail (UWG §7(3)) with its unsubscribe link.
+    // (contactPhone set = a different number was typed for this booking → that number has no opt-in)
+    if (b.brand.whatsappEnabled && b.customer.smsOptInAt && !b.customer.smsOptOutAt && b.customer.phone && !b.contactPhone) {
+      const w = await deliverWhatsApp({
+        brand: b.brand,
+        kind: "wa_review",
+        to: b.customer.phone,
+        template: "review",
+        values: [b.customer.firstName, b.brand.name, b.brand.reviewUrl],
+        bookingId: b.id,
+        customerId: b.customerId,
+      });
+      if (w.status === "sent") {
+        sent++;
+        continue;
+      }
+    }
     const unsub = unsubscribeUrl(base, b.customerId, secret);
     const r = await deliver({
       brand: b.brand,
@@ -584,6 +602,26 @@ export async function sendCancellationEmail(
       attachments: storno ? async () => [await invoiceAttachment(storno.id)] : undefined,
     });
     if (result.status === "sent" && storno) await db.invoice.update({ where: { id: storno.id }, data: { sentAt: new Date() } });
+    // WhatsApp as well, when the customer agreed for this booking (Phase 7, template buchung_storniert)
+    if (b.whatsappOptInAt && b.whatsappPhone && b.brand.whatsappEnabled) {
+      await deliverWhatsApp({
+        brand: b.brand,
+        kind: "wa_cancellation",
+        to: b.whatsappPhone,
+        template: "cancellation",
+        values: [
+          b.customer.firstName,
+          b.code,
+          b.brand.name,
+          formatBerlin(b.arrivalAt),
+          cancellationNote({ free: b.cancelFree !== false, refund: opts.refundedCents ? euro(opts.refundedCents) : null, refundPending: !!opts.refundPending }),
+          contactOf({ brand: b.brand, company: b.brand.company }) ?? b.brand.name,
+        ],
+        bookingId: b.id,
+        customerId: b.customerId,
+        userId: opts.userId ?? null,
+      });
+    }
     return result;
   } catch (e) {
     console.error("[mail] cancellation failed:", e);

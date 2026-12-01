@@ -12,7 +12,8 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
-    "user:create": "tsx prisma/create-user.ts"
+    "user:create": "tsx prisma/create-user.ts",
+    "seed:parkflug-prices": "tsx prisma/seed-parkflug-prices.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
