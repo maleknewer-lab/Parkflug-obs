@@ -1,5 +1,8 @@
 import Link from "next/link";
-import { addRateMapAction, createChannelAction, deleteRateMapAction, updateChannelAction } from "@/app/actions/channels";
+import { addRateMapAction, createChannelAction, deleteRateMapAction, syncChannelNowAction, updateChannelAction } from "@/app/actions/channels";
+import { adapterFor, syncBlocker } from "@/lib/channels/adapters";
+import { runSummary } from "@/lib/channels/sync";
+import { formatBerlin } from "@/lib/pricing/dates";
 import { allowedBrandIds } from "@/lib/booking/auth";
 import { CHANNEL_KINDS, formatPercentBp, INTAKES, INTAKE_LABEL, KIND_LABEL, type ChannelKind, type Intake } from "@/lib/channels";
 import { db } from "@/lib/db";
@@ -73,7 +76,10 @@ export default async function ChannelsPage({ searchParams }: { searchParams: Pro
     db.channel.findMany({
       where: { brandId: b.id },
       orderBy: [{ active: "desc" }, { name: "asc" }],
-      include: { rateMaps: { include: { rate: { select: { name: true } } }, orderBy: { externalCode: "asc" } } },
+      include: {
+        rateMaps: { include: { rate: { select: { name: true } } }, orderBy: { externalCode: "asc" } },
+        syncRuns: { orderBy: { startedAt: "desc" }, take: 5 },
+      },
     }),
     db.rate.findMany({ where: { brandId: b.id }, orderBy: { sort: "asc" }, select: { id: true, name: true, active: true } }),
     db.booking.groupBy({
@@ -131,6 +137,44 @@ export default async function ChannelsPage({ searchParams }: { searchParams: Pro
               Provision {formatEuro(commission)} € · netto {formatEuro(gross - commission)} € ·{" "}
               <Link href={`/admin/channels/${c.id}`}>Monatsabrechnung →</Link>
             </span>
+
+            {c.intake === "API_PULL" && (() => {
+              const blocker = syncBlocker(c, process.env, adapterFor(c.kind));
+              return (
+                <details className="ui-details" open={!!c.lastSyncAt && c.lastSyncOk === false}>
+                  <summary>
+                    Automatischer Abruf{" "}
+                    {blocker ? <span className="ui-chip warn">nicht bereit</span>
+                      : c.lastSyncAt ? <span className={`ui-chip ${c.lastSyncOk ? "ok" : "warn"}`}>{c.lastSyncOk ? "ok" : "Fehler"} · {formatBerlin(c.lastSyncAt)}</span>
+                      : <span className="ui-chip info">bereit</span>}
+                  </summary>
+                  <div className="ui-stack" style={{ paddingTop: 10 }}>
+                    {blocker && <div className="ui-banner">⚠ {blocker}</div>}
+                    {c.lastSyncError && <span className="ui-meta">Letzter Fehler: {c.lastSyncError}</span>}
+                    <span className="ui-meta">Abruf alle ~5 Minuten (Cron /api/cron/channels). Neue, geänderte und stornierte Buchungen werden übernommen; der Preis des Portals bleibt.{c.syncCursor ? ` Stand: Änderungen seit ${formatBerlin(new Date(c.syncCursor))}.` : ""}</span>
+                    {c.syncRuns.map((r) => {
+                      const det = (Array.isArray(r.details) ? r.details : []) as { ref: string | null; action: string; reason?: string }[];
+                      const problems = det.filter((d) => d.action === "error");
+                      return (
+                        <div key={r.id} className="ui-kv">
+                          <span>
+                            {formatBerlin(r.startedAt)} · {r.trigger === "manual" ? "von Hand" : "automatisch"}
+                            <div className="ui-meta">{r.error && r.fetched === 0 ? r.error : runSummary(r)}</div>
+                            {problems.map((d, i) => <div key={i} className="ui-meta">⚠ {d.ref ?? "?"}: {d.reason}</div>)}
+                          </span>
+                          <span className={`ui-chip ${r.ok ? "ok" : "warn"}`} style={{ alignSelf: "flex-start" }}>{r.ok ? "ok" : "Fehler"}</span>
+                        </div>
+                      );
+                    })}
+                    <form action={syncChannelNowAction}>
+                      <input type="hidden" name="id" value={c.id} />
+                      {keep}
+                      <button className="btn soft" type="submit">Jetzt abrufen</button>
+                    </form>
+                  </div>
+                </details>
+              );
+            })()}
 
             <details className="ui-details">
               <summary>Einstellungen bearbeiten</summary>
