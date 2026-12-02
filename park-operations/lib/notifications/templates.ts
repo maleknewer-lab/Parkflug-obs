@@ -13,6 +13,7 @@ export type MailFooter = {
   impressumUrl: string | null;
   privacyUrl: string | null;
   termsUrl: string | null;
+  logoUrl?: string | null; // absolute https/http address of the brand's PNG e-mail logo (Brand.logoEmailUrl)
 };
 
 export function esc(s: string): string {
@@ -22,6 +23,13 @@ export function esc(s: string): string {
 const safeUrl = (u: string | null) => (u && /^https:\/\//i.test(u) ? u : null);
 
 const C = { text: "#1f2733", muted: "#5b6573", line: "#dde1e7", bg: "#eef0f3", card: "#f8f9fa", primary: "#2f4a7d" };
+
+// Brand logo (PNG, 40 px high; width/height attributes for Outlook) with the name as alt text, else the name.
+function headerHtml(f: MailFooter): string {
+  const u = f.logoUrl && /^https?:\/\/[^\s"'<>]+$/i.test(f.logoUrl) ? f.logoUrl : null;
+  if (!u) return esc(f.brandName);
+  return `<img src="${esc(u)}" alt="${esc(f.brandName)}" height="40" style="display:block;height:40px;width:auto;max-width:240px;border:0">`;
+}
 
 function layout(title: string, bodyHtml: string, f: MailFooter): string {
   const links = [
@@ -37,7 +45,7 @@ function layout(title: string, bodyHtml: string, f: MailFooter): string {
 <body style="margin:0;padding:0;background:${C.bg};font-family:Arial,Helvetica,sans-serif;color:${C.text}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.bg}"><tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:${C.card};border:1px solid ${C.line};border-radius:10px">
-<tr><td style="padding:20px 24px;border-bottom:1px solid ${C.line};font-size:18px;font-weight:bold">${esc(f.brandName)}</td></tr>
+<tr><td style="padding:20px 24px;border-bottom:1px solid ${C.line};font-size:18px;font-weight:bold">${headerHtml(f)}</td></tr>
 <tr><td style="padding:20px 24px;font-size:15px;line-height:1.5">${bodyHtml}</td></tr>
 <tr><td style="padding:16px 24px;border-top:1px solid ${C.line};font-size:12px;color:${C.muted};line-height:1.5">
 ${f.phone ? `Fragen? Rufen Sie uns an: <a href="tel:${esc(f.phone.replace(/\s/g, ""))}" style="color:${C.muted}">${esc(f.phone)}</a> oder antworten Sie einfach auf diese E-Mail.<br>` : "Fragen? Antworten Sie einfach auf diese E-Mail.<br>"}

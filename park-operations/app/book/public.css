@@ -43,6 +43,17 @@ html[data-theme="dark"] .pub {
 .pub-logo { display: flex; align-items: center; gap: 9px; font-weight: 700; letter-spacing: -.02em; font-size: 17px; white-space: nowrap; }
 .pub-logo .m { width: 30px; height: 30px; border-radius: 9px; background: var(--brand); color: var(--brand-ink);
   display: grid; place-items: center; font-weight: 800; font-size: 15px; }
+/* Brand logo (Brand.logoUrl / logoDarkUrl): light logo in light mode, dark-background logo in dark mode */
+.pub-logo.has-img img { height: 32px; width: auto; max-width: 52vw; display: block; }
+.pub-logo.has-img .lg-dark { display: none; }
+html[data-theme="dark"] .pub-logo.has-img .lg-light { display: none; }
+html[data-theme="dark"] .pub-logo.has-img .lg-dark { display: block; }
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) .pub-logo.has-img .lg-light { display: none; }
+  html:not([data-theme="light"]) .pub-logo.has-img .lg-dark { display: block; }
+}
+/* Brand colour (Brand.colors) is set as CSS variables on this wrapper by app/book/[brand]/layout.tsx */
+.pub-brand { display: contents; }
 .pub-iconbtn { width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface);
   display: grid; place-items: center; cursor: pointer; flex: none; list-style: none; }
 .pub-iconbtn::-webkit-details-marker { display: none; }

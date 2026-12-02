@@ -3,6 +3,7 @@
 // skipped message must never block a payment, a check-out or a cancellation.
 import type { MessageChannel, Prisma } from "@prisma/client";
 import { appBaseUrl } from "@/lib/app-url";
+import { absoluteAssetUrl } from "@/lib/brand/look";
 import { cancellationPolicy } from "@/lib/booking";
 import { withContact } from "@/lib/booking/contact";
 import { db } from "@/lib/db";
@@ -38,9 +39,10 @@ type Attachment = { filename: string; content: Buffer; contentType: string; cid?
 const PAY: Record<string, string> = { CASH: "Bar", EC: "EC-Karte", ONLINE: "Online", PARTNER: "über den Partner" };
 const euro = (cents: number) => `${formatEuro(cents)} €`;
 
-function footerOf(brand: BrandForMail, phone: string | null, replyTo: string | null): MailFooter {
+function footerOf(brand: BrandForMail, phone: string | null, replyTo: string | null, base: string | null): MailFooter {
   return {
     brandName: brand.name,
+    logoUrl: absoluteAssetUrl(brand.logoEmailUrl, base),
     companyName: brand.company?.name ?? null,
     companyAddress: brand.company?.address?.replace(/\s*\n\s*/g, ", ") ?? null,
     phone,
@@ -99,7 +101,7 @@ async function deliver(args: {
           });
     const sender = brand ? senderOf(brand) : systemSender(process.env);
     const footer = brand
-      ? footerOf(brand, "error" in sender ? null : sender.phone, "error" in sender ? null : sender.replyTo)
+      ? footerOf(brand, "error" in sender ? null : sender.phone, "error" in sender ? null : sender.replyTo, await appBaseUrl())
       : systemFooter();
     mail = await args.build(footer);
 

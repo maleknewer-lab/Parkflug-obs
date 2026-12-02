@@ -125,3 +125,9 @@ textarea.ui-inp { min-height: 88px; resize: vertical; line-height: 1.45; }
 .ui-tier { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .ui-preview { border: 1px solid var(--line, #dfe3e8); border-radius: 12px; padding: 14px; margin-top: 8px; background: var(--surface, #f8f9fa); }
 .ui-preview p { white-space: pre-line; margin: 8px 0; }
+
+/* Brand logo preview (Tarife & Preise → Logo & Farbe): each logo on the background it is made for */
+.ui-logo-prev { display: flex; flex-wrap: wrap; gap: 10px; }
+.ui-logo-prev img { height: 56px; width: auto; max-width: 100%; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line, #dfe3e8); }
+.ui-logo-prev .on-light { background: #f8f9fa; }
+.ui-logo-prev .on-dark { background: #17191d; }
