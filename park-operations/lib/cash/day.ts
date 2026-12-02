@@ -11,7 +11,8 @@ export type CashEntryRow = {
   userName: string;
 };
 export type OnlineRow = { amountCents: number; refundedCents: number };
-export type PartnerRow = { source: "PARTNER_PORTAL" | "XPARK" | "WEBSITE" | "PHONE"; priceCents: number; commissionCents: number | null };
+/** `channel` = name of the booking's channel (Phase 8); bookings without one are grouped by source. */
+export type PartnerRow = { source: "PARTNER_PORTAL" | "XPARK" | "WEBSITE" | "PHONE"; channel?: string | null; priceCents: number; commissionCents: number | null };
 
 export type EmployeeCash = { userId: string; name: string; payments: number; cashCents: number; ecCents: number; handedOverCents: number; holdingCents: number };
 
@@ -42,11 +43,12 @@ export function summarizeDay(entries: CashEntryRow[], online: OnlineRow[], partn
 
   const partnerBySource = new Map<string, { bookings: number; cents: number; commissionCents: number }>();
   for (const p of partner) {
-    const g = partnerBySource.get(p.source) ?? { bookings: 0, cents: 0, commissionCents: 0 };
+    const key = p.channel ?? p.source;
+    const g = partnerBySource.get(key) ?? { bookings: 0, cents: 0, commissionCents: 0 };
     g.bookings++;
     g.cents += p.priceCents;
     g.commissionCents += p.commissionCents ?? 0;
-    partnerBySource.set(p.source, g);
+    partnerBySource.set(key, g);
   }
 
   return {

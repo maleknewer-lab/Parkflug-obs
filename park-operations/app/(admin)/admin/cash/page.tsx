@@ -42,7 +42,7 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
   const sum = summarizeDay(
     data.entries.map((e) => ({ kind: e.kind, method: e.method, amountCents: e.amountCents, userId: e.userId, userName: e.user.name })),
     data.online,
-    data.partner,
+    data.partner.map((b) => ({ ...b, channel: b.channel?.name ?? null })),
   );
   const mine = sum.employees.find((e) => e.userId === me.id);
   const closingsShown = scope === "any-day" ? data.closings : data.closings.filter((c) => c.date.toISOString().slice(0, 10) === today);
@@ -88,7 +88,7 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
       code: b.code,
       id: b.id,
       who: `${b.customer.firstName} ${b.customer.lastName}`,
-      by: SOURCE[b.source] + (b.externalRef ? ` · ${b.externalRef}` : ""),
+      by: (b.channel?.name ?? SOURCE[b.source]) + (b.externalRef ? ` · ${b.externalRef}` : ""),
       cents: b.priceCents,
     })),
   ].sort((a, b) => a.at.getTime() - b.at.getTime());

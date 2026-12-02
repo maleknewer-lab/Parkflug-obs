@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createBookingAction } from "@/app/actions/bookings";
 import { allowedBrandIds, requireOffice } from "@/lib/booking/auth";
+import { formatPercentBp } from "@/lib/channels";
 import { db } from "@/lib/db";
 import { LOT_LABEL, Message, SERVICE_LABEL } from "../../rates/ui";
 import { BookingFields } from "../fields";
@@ -79,6 +80,11 @@ export default async function NewBookingPage({
     select: { id: true, name: true, priceCents: true },
   });
   const seatsEnabled = rate.seatsEnabled ?? rate.brand.seatsEnabled;
+  const channels = await db.channel.findMany({
+    where: { brandId: rate.brandId, active: true },
+    orderBy: { name: "asc" },
+    select: { id: true, name: true, commissionBp: true, paidToPortal: true },
+  });
 
   return (
     <div className="page">
@@ -94,7 +100,11 @@ export default async function NewBookingPage({
 
       <KeepForm action={createBookingAction} className="card pad ui-steps">
         <input type="hidden" name="rateId" value={rate.id} />
-        <BookingFields seatsEnabled={seatsEnabled} extras={extras} />
+        <BookingFields
+          seatsEnabled={seatsEnabled}
+          extras={extras}
+          channels={channels.map((c) => ({ id: c.id, name: c.name, commissionPct: formatPercentBp(c.commissionBp), paidToPortal: c.paidToPortal }))}
+        />
         <div className="ui-btn-row">
           <button className="btn go" type="submit">Buchung anlegen</button>
           <Link className="btn soft" href="/admin/bookings">Abbrechen</Link>

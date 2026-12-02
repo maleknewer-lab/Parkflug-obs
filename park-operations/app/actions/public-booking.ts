@@ -16,7 +16,7 @@ import { loadPublicBrand, quoteForBrand } from "@/lib/booking/public-quote";
 import { breakdownJson } from "@/lib/booking/server";
 import { db } from "@/lib/db";
 import { keysFor } from "@/lib/payments/account";
-import { methodsFor, parsePaymentChoice, stripeTypesFor } from "@/lib/payments/methods";
+import { isOnlineChoice, methodsFor, parsePaymentChoice, stripeTypesFor } from "@/lib/payments/methods";
 import { onlineStatus } from "@/lib/payments/status";
 import { MIN_ONLINE_CENTS } from "@/lib/payments/rules";
 import { hitClient, TOO_MANY } from "@/lib/security/rate-limit";
@@ -66,21 +66,23 @@ async function createPublicBookingInner(fd: FormData): Promise<CheckoutState> {
   const quote = await quoteForBrand(brand, text, now);
   if (quote.state !== "ok") return fail(quote.state === "error" ? quote.error : "Bitte zuerst die Reisedaten angeben");
 
-  // Payment choice: the customer picks the method first. Online methods exist only if this brand has an active
-  // payment account with all keys configured (PayPal additionally needs the account's PayPal switch).
+  // Payment choice: the customer picks the method first. Only the brand's switched-on methods are accepted
+  // (Phase 8.1); online methods also need an active payment account with all keys configured (PayPal
+  // additionally the account's PayPal switch). A switched-off method is rejected here, not only hidden.
   const account = brand.paymentAccount;
-  const methods = methodsFor(onlineStatus(account, process.env), account);
+  const methods = methodsFor(onlineStatus(account, process.env), account, brand);
   const choice = parsePaymentChoice(text("payment"), methods);
   if (!choice) return fail("Bitte wählen Sie eine Zahlungsart. Diese Zahlungsart ist zurzeit nicht verfügbar.");
-  const online = choice !== "CASH";
+  const online = isOnlineChoice(choice);
+  const onSite = choice === "EC" ? "EC" : "CASH"; // payment method of a pay-on-site booking
   if (online && quote.result.totalCents < MIN_ONLINE_CENTS) {
-    return fail("Online-Zahlung ist erst ab 0,50 € möglich. Bitte wählen Sie Barzahlung vor Ort.");
+    return fail("Online-Zahlung ist erst ab 0,50 € möglich. Bitte wählen Sie eine Zahlung vor Ort.");
   }
 
   // Customer data (allow-list; status/source/payment are forced)
   const parsed = parsePublicBookingForm(text, {
     extraIds: brand.extras.map((e) => e.id),
-    payment: online ? "ONLINE" : "CASH",
+    payment: online ? "ONLINE" : onSite,
   });
   if (!parsed.ok) return fail(parsed.error);
   const d = parsed.data;
@@ -104,7 +106,7 @@ async function createPublicBookingInner(fd: FormData): Promise<CheckoutState> {
         brandSlug: brand.slug,
         description: `${brand.name} ${code}`,
         statementDescriptor: brand.statementDescriptor, // from the brand settings
-        methodTypes: stripeTypesFor(choice as "CARD" | "PAYPAL"),
+        methodTypes: stripeTypesFor(choice),
         idempotencyKey: `pi-${checkoutKey}`,
       });
     } catch (e) {
@@ -165,7 +167,7 @@ async function createPublicBookingInner(fd: FormData): Promise<CheckoutState> {
           discountCents: quote.result.discountCents,
           priceBreakdown: breakdownJson(quote.result, null, { seasonName: quote.seasonName, occupancyPct: quote.occupancyPct }),
           paid: false,
-          paymentMethod: online ? "ONLINE" : "CASH",
+          paymentMethod: online ? "ONLINE" : onSite,
           couponId: quote.couponId,
           customerNote: d.customerNote,
           billingCompany: d.billingCompany,
@@ -216,7 +218,7 @@ async function createPublicBookingInner(fd: FormData): Promise<CheckoutState> {
       },
     });
     target = nextPath(brand.slug, booking.code, online, booking.status);
-    // Cash bookings are confirmed at once → confirmation e-mail now (online: when the payment arrives).
+    // Pay-on-site bookings are confirmed at once → confirmation e-mail now (online: when the payment arrives).
     // Never throws; the brand's test mode decides whether it really goes out.
     if (booking.status === "confirmed") await sendBookingConfirmation(booking.id);
   } catch (e) {

@@ -241,6 +241,12 @@ export default async function RatesPage({
         <input type="hidden" name="id" value={b.id} />
         {hidden}
         <div className="ui-sec-t">Zahlung &amp; Absender</div>
+        <div className="ui-stack">
+          <span className="ui-meta">Zahlungsarten auf der Buchungsseite (mindestens eine bleibt an; eine ausgeschaltete Zahlungsart lehnt der Server ab):</span>
+          <Check label="Bar vor Ort (Fahrer kassiert bei der Übergabe)" name="payCashEnabled" checked={b.payCashEnabled} />
+          <Check label="Karte vor Ort (Kartenzahlung im Büro)" name="payCardOnSiteEnabled" checked={b.payCardOnSiteEnabled} />
+          <Check label="Online (Stripe: Karte, Apple Pay, Google Pay, PayPal) – braucht ein Zahlungskonto" name="payOnlineEnabled" checked={b.payOnlineEnabled} />
+        </div>
         <div className="ui-kgrid">
           <label className="ui-field">
             <span>Zahlungskonto (Stripe)</span>

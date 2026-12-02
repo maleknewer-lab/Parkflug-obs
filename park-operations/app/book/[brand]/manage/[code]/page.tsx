@@ -102,6 +102,7 @@ export default async function ManageBookingPage({
           <span>{persons} {persons === 1 ? "Person" : "Personen"}</span>
           <span>{totalLabel("Gesamtpreis", booking.brand.company?.smallBusiness)}: {formatEuro(booking.priceCents)} €</span>
           {booking.paymentMethod === "CASH" && <span>Zahlung: Barzahlung bei Ankunft</span>}
+          {booking.paymentMethod === "EC" && <span>Zahlung: mit Karte vor Ort (Büro am Parkplatz)</span>}
           {booking.paymentMethod === "ONLINE" && booking.paid && <span>Zahlung: online bezahlt</span>}
           {refunded > 0 && <span>Erstattet: {formatEuro(refunded)} €</span>}
         </div>

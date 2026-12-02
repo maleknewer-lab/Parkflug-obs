@@ -13,7 +13,8 @@ const VISITOR_FIELDS = new Set([
   "billingCompany", "billingContact", "billingAddress", "billingVatId",
 ]);
 
-export type PublicPayment = "CASH" | "ONLINE";
+/** CASH = Bar vor Ort · EC = Karte vor Ort · ONLINE = Stripe */
+export type PublicPayment = "CASH" | "EC" | "ONLINE";
 
 export function parsePublicBookingForm(
   get: (name: string) => string,
@@ -23,8 +24,9 @@ export function parsePublicBookingForm(
   const forced: Record<string, string> = {
     source: "WEBSITE",
     paymentMethod: opts.payment,
-    // Cash bookings are confirmed at once; online bookings wait for the successful payment (webhook).
-    status: opts.payment === "CASH" ? "confirmed" : "unconfirmed",
+    // Pay-on-site bookings (Bar / Karte vor Ort) are confirmed at once; online bookings wait for the
+    // successful payment (webhook).
+    status: opts.payment === "ONLINE" ? "unconfirmed" : "confirmed",
   };
   const safeGet = (name: string): string => {
     if (name in forced) return forced[name];

@@ -9,6 +9,7 @@ import { redirect } from "next/navigation";
 import { diffFields } from "@/lib/booking";
 import { parseOptionalHttpsUrl } from "@/lib/booking/legal-links";
 import { parseOptionalEmail, parseSenderName, parseSmsSender } from "@/lib/brand/sender";
+import { checkBrandSwitches } from "@/lib/payments/methods";
 import { parseStatementDescriptor } from "@/lib/payments/rules";
 import { cleanTestRecipients, parseContactPhone } from "@/lib/notifications/rules";
 import { SEND_RESULT_TEXT, sendTestEmail, sendTestWhatsApp } from "@/lib/notifications/server";
@@ -167,7 +168,17 @@ export async function updateBrandPaymentSenderAction(fd: FormData) {
   const phone = parseContactPhone(text(fd, "contactPhone"));
   if (phone === undefined) back(listFor(fd), "error", `${brand.name}: Telefonnummer ungültig`);
 
+  // Payment methods on the booking page (Phase 8.1): at least one stays on
+  const switches = {
+    payCashEnabled: fd.get("payCashEnabled") === "on",
+    payCardOnSiteEnabled: fd.get("payCardOnSiteEnabled") === "on",
+    payOnlineEnabled: fd.get("payOnlineEnabled") === "on",
+  };
+  const switchError = checkBrandSwitches(switches);
+  if (switchError) back(listFor(fd), "error", `${brand.name}: ${switchError}`);
+
   const next = {
+    ...switches,
     paymentAccountId: accountId === "" ? null : accountId,
     statementDescriptor: descriptor as string | null,
     emailFromName: fromName as string | null,

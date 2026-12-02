@@ -64,3 +64,17 @@ describe("closing", () => {
     assert.equal(allowedDay("any-day", null, "2026-11-29"), "2026-11-29");
   });
 });
+
+describe("summarizeDay partner groups (Phase 8)", () => {
+  it("groups partner bookings by channel name, others by source", () => {
+    const s = summarizeDay([], [], [
+      { source: "PARTNER_PORTAL", channel: "Parkos", priceCents: 5000, commissionCents: 1000 },
+      { source: "PARTNER_PORTAL", channel: "Parkos", priceCents: 3000, commissionCents: 600 },
+      { source: "XPARK", channel: null, priceCents: 6000, commissionCents: 1200 },
+    ]);
+    assert.deepEqual(s.partnerBySource, [
+      { source: "Parkos", bookings: 2, cents: 8000, commissionCents: 1600 },
+      { source: "XPARK", bookings: 1, cents: 6000, commissionCents: 1200 },
+    ]);
+  });
+});

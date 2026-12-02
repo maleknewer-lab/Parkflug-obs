@@ -57,7 +57,7 @@ export async function loadCashDay(
             arrivalAt: { gte: day.start, lt: day.end },
             OR: [{ source: { in: ["PARTNER_PORTAL", "XPARK"] } }, { paymentMethod: "PARTNER" }],
           },
-          select: { id: true, code: true, arrivalAt: true, source: true, priceCents: true, commissionCents: true, externalRef: true, customer: { select: { firstName: true, lastName: true } } },
+          select: { id: true, code: true, arrivalAt: true, source: true, channel: { select: { name: true } }, priceCents: true, commissionCents: true, externalRef: true, customer: { select: { firstName: true, lastName: true } } },
           orderBy: { arrivalAt: "asc" },
         }),
     onlyUserId
