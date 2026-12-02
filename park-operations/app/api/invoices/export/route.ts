@@ -9,6 +9,7 @@ import { invoiceStatus, type InvoiceStatus } from "@/lib/invoices";
 import { exportCsv, exportFileName, exportReadme, zipPath, type ExportRow } from "@/lib/invoices/export";
 import { baseInvoiceWhere, monthLabel, parseInvoiceListParams } from "@/lib/invoices/list";
 import { renderInvoicePdf } from "@/lib/invoices/pdf";
+import { logoForInvoice } from "@/lib/invoices/logo";
 import { requireApiRole } from "@/lib/session";
 
 export const runtime = "nodejs";
@@ -49,7 +50,7 @@ export async function GET(req: Request) {
   for (const inv of invoices) {
     const status = invoiceStatus({ ...inv, hasStorno: inv.storno !== null });
     counts[status] += 1;
-    const pdf = await renderInvoicePdf({ ...inv, originalNumber: inv.originalInvoice?.number ?? null });
+    const pdf = await renderInvoicePdf({ ...inv, originalNumber: inv.originalInvoice?.number ?? null }, { logoPng: await logoForInvoice(inv) });
     files[zipPath(inv.company.invoicePrefix ?? "", status, inv.number)] = pdf;
     const buyer = (inv.buyer ?? {}) as { name?: string; vatId?: string | null };
     const service = (inv.service ?? {}) as { arrivalAt?: string; departureAt?: string };

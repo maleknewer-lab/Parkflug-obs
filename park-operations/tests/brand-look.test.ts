@@ -55,3 +55,28 @@ describe("e-mail logo", () => {
     expect(testMail({ ...footer, logoUrl: "javascript:x" }, "Admin").html).not.toContain("<img");
   });
 });
+
+describe("invoice logo", async () => {
+  const { invoiceLogoRef, loadLogo } = await import("@/lib/invoices/logo");
+  const { renderInvoicePdf } = await import("@/lib/invoices/pdf");
+  it("uses the logo stored with the invoice, else the brand's current one", () => {
+    expect(invoiceLogoRef({ logo: "/brands/parkflug/logo-dunkel.png" }, "/x.png")).toBe("/brands/parkflug/logo-dunkel.png");
+    expect(invoiceLogoRef({ logo: null }, "/brands/parkflug/logo-dunkel.png")).toBeNull(); // issued without a logo: stays without
+    expect(invoiceLogoRef({ name: "Firma" }, "/brands/parkflug/logo-dunkel.png")).toBe("/brands/parkflug/logo-dunkel.png"); // older invoice
+  });
+  it("reads ParkFlug's PNG from /public, never an SVG, and puts it into the PDF", async () => {
+    expect(await loadLogo("/brands/parkflug/logo-dunkel.svg")).toBeNull();
+    const png = await loadLogo("/brands/parkflug/logo-dunkel.png");
+    expect(png?.length).toBeGreaterThan(1000);
+    const inv = {
+      number: "PG-2026-000001", kind: "INVOICE" as const, issuedAt: new Date("2026-12-02T10:00:00Z"), paidAt: null,
+      vatRateBp: 1900, netCents: 4202, vatCents: 798, grossCents: 5000,
+      lines: [{ label: "Parken", qty: 1, unitCents: 5000, totalCents: 5000 }],
+      seller: { brandName: "ParkFlug", name: "TEST Firma" }, buyer: { name: "TEST Kunde" }, service: {}, reason: null, originalNumber: null,
+    };
+    const without = await renderInvoicePdf(inv);
+    const withLogo = await renderInvoicePdf(inv, { logoPng: png });
+    expect(withLogo.length).toBeGreaterThan(without.length + 1000);
+    expect((await renderInvoicePdf(inv, { logoPng: new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9]) })).length).toBe(without.length);
+  });
+});

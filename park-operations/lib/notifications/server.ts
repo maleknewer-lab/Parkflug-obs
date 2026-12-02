@@ -9,6 +9,7 @@ import { withContact } from "@/lib/booking/contact";
 import { db } from "@/lib/db";
 import { activeInvoice } from "@/lib/invoices";
 import { invoiceFileName, renderInvoicePdf } from "@/lib/invoices/pdf";
+import { logoForInvoice } from "@/lib/invoices/logo";
 import { formatBerlin } from "@/lib/pricing";
 import { formatEuro } from "@/lib/rates/form";
 import { mailTransport, smtpReady } from "./mailer";
@@ -513,7 +514,7 @@ export async function sendBookingConfirmation(bookingId: string, opts: { userId?
 
 async function invoiceAttachment(invoiceId: string): Promise<Attachment> {
   const inv = await db.invoice.findUniqueOrThrow({ where: { id: invoiceId }, include: { originalInvoice: { select: { number: true } } } });
-  const pdf = await renderInvoicePdf({ ...inv, originalNumber: inv.originalInvoice?.number ?? null });
+  const pdf = await renderInvoicePdf({ ...inv, originalNumber: inv.originalInvoice?.number ?? null }, { logoPng: await logoForInvoice(inv) });
   return { filename: invoiceFileName(inv.number), content: Buffer.from(pdf), contentType: "application/pdf" };
 }
 

@@ -109,6 +109,8 @@ async function issueInvoice(tx: Tx, b: LoadedBooking, userId: string | null) {
       lines: lines as unknown as Prisma.InputJsonArray,
       seller: {
         brandName: b.brand.name,
+        // PNG logo printed on top (lib/invoices/logo.ts); stored with the invoice so its PDF never changes
+        logo: b.brand.logoEmailUrl ?? null,
         name: company.name,
         address: company.address,
         taxNo: company.taxNo,
