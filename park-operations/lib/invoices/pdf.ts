@@ -25,7 +25,7 @@ export type InvoiceForPdf = {
 };
 
 type Seller = {
-  brandName?: string; name?: string; address?: string | null; taxNo?: string | null; vatId?: string | null;
+  brandName?: string; logo?: string | null; name?: string; address?: string | null; taxNo?: string | null; vatId?: string | null;
   email?: string | null; phone?: string | null; bankName?: string | null; iban?: string | null; bic?: string | null; footer?: string | null; smallBusiness?: boolean;
 };
 export const SMALL_BUSINESS_NOTE = "Umsatzsteuerfreie Leistungen gemäß § 19 UStG";
@@ -57,7 +57,8 @@ const INK = rgb(0.12, 0.15, 0.2);
 const MUTED = rgb(0.42, 0.45, 0.5);
 const LINE = rgb(0.82, 0.84, 0.87);
 
-export async function renderInvoicePdf(inv: InvoiceForPdf): Promise<Uint8Array> {
+/** `logoPng` = the brand logo (PNG/JPG bytes, see lib/invoices/logo.ts); without it the brand name is printed. */
+export async function renderInvoicePdf(inv: InvoiceForPdf, opts: { logoPng?: Uint8Array | null } = {}): Promise<Uint8Array> {
   const seller = obj<Seller>(inv.seller);
   const buyer = obj<Buyer>(inv.buyer);
   const service = obj<Service>(inv.service);
@@ -123,7 +124,14 @@ export async function renderInvoicePdf(inv: InvoiceForPdf): Promise<Uint8Array> 
 
   // ── Header: brand name on top, seller company below; document title on the right
   let y = H - 64;
-  text(seller.brandName ?? seller.name ?? "", L, y, { size: 20, f: bold });
+  const logo = await embedLogo(doc, opts.logoPng);
+  if (logo) {
+    // Logo 30 pt high (max. 220 pt wide), its baseline where the brand name would stand
+    const scale = Math.min(30 / logo.height, 220 / logo.width);
+    page.drawImage(logo, { x: L, y: y - 6, width: logo.width * scale, height: logo.height * scale });
+  } else {
+    text(seller.brandName ?? seller.name ?? "", L, y, { size: 20, f: bold });
+  }
   text(storno ? "Stornorechnung" : "Rechnung", R, y, { size: 16, f: bold, right: true });
   y -= 18;
   const sellerLine = [seller.name, ...(seller.address ?? "").split("\n")].filter((s) => s && s.trim()).join(" · ");
@@ -259,4 +267,18 @@ export async function renderInvoicePdf(inv: InvoiceForPdf): Promise<Uint8Array> 
   });
 
   return doc.save({ useObjectStreams: false });
+}
+
+// A broken or unsupported image never stops the invoice: then the brand name is printed instead.
+async function embedLogo(doc: PDFDocument, bytes: Uint8Array | null | undefined) {
+  if (!bytes || bytes.length < 8) return null;
+  try {
+    const png = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+    const jpg = bytes[0] === 0xff && bytes[1] === 0xd8;
+    if (png) return await doc.embedPng(bytes);
+    if (jpg) return await doc.embedJpg(bytes);
+  } catch (e) {
+    console.error("[invoice-pdf] logo could not be embedded:", e instanceof Error ? e.message : e);
+  }
+  return null;
 }

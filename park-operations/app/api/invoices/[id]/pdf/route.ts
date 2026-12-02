@@ -3,6 +3,7 @@
 import { allowedBrandIds, brandAllowed } from "@/lib/booking/auth";
 import { db } from "@/lib/db";
 import { invoiceFileName, renderInvoicePdf } from "@/lib/invoices/pdf";
+import { logoForInvoice } from "@/lib/invoices/logo";
 import { requireApiRole } from "@/lib/session";
 
 export const runtime = "nodejs";
@@ -15,7 +16,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const inv = await db.invoice.findUnique({ where: { id }, include: { originalInvoice: { select: { number: true } } } });
   if (!inv || !brandAllowed(await allowedBrandIds(me.id), inv.brandId)) return new Response("not found", { status: 404 });
 
-  const pdf = await renderInvoicePdf({ ...inv, originalNumber: inv.originalInvoice?.number ?? null });
+  const pdf = await renderInvoicePdf({ ...inv, originalNumber: inv.originalInvoice?.number ?? null }, { logoPng: await logoForInvoice(inv) });
   const download = new URL(req.url).searchParams.get("download") === "1";
   return new Response(Buffer.from(pdf), {
     headers: {

@@ -17,7 +17,16 @@ async function main() {
   const parkflug = await db.brand.upsert({
     where: { slug: "parkflug" },
     update: {},
-    create: { slug: "parkflug", name: "ParkFlug", domain: "parkflug.de", colors: { brand: "#1c1c1e", accent: "#e0731f" } },
+    create: {
+      slug: "parkflug",
+      name: "ParkFlug",
+      domain: "parkflug.de",
+      colors: { brand: "#FF5F00" },
+      logoUrl: "/brands/parkflug/logo-dunkel.svg",
+      logoDarkUrl: "/brands/parkflug/logo-weiss.svg",
+      iconUrl: "/brands/parkflug/icon.svg",
+      logoEmailUrl: "/brands/parkflug/logo-dunkel.png",
+    },
   });
   const valet = await db.brand.upsert({
     where: { slug: "dus-valet" },

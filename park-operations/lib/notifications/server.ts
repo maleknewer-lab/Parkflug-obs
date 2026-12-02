@@ -3,11 +3,13 @@
 // skipped message must never block a payment, a check-out or a cancellation.
 import type { MessageChannel, Prisma } from "@prisma/client";
 import { appBaseUrl } from "@/lib/app-url";
+import { absoluteAssetUrl } from "@/lib/brand/look";
 import { cancellationPolicy } from "@/lib/booking";
 import { withContact } from "@/lib/booking/contact";
 import { db } from "@/lib/db";
 import { activeInvoice } from "@/lib/invoices";
 import { invoiceFileName, renderInvoicePdf } from "@/lib/invoices/pdf";
+import { logoForInvoice } from "@/lib/invoices/logo";
 import { formatBerlin } from "@/lib/pricing";
 import { formatEuro } from "@/lib/rates/form";
 import { mailTransport, smtpReady } from "./mailer";
@@ -38,9 +40,10 @@ type Attachment = { filename: string; content: Buffer; contentType: string; cid?
 const PAY: Record<string, string> = { CASH: "Bar", EC: "EC-Karte", ONLINE: "Online", PARTNER: "über den Partner" };
 const euro = (cents: number) => `${formatEuro(cents)} €`;
 
-function footerOf(brand: BrandForMail, phone: string | null, replyTo: string | null): MailFooter {
+function footerOf(brand: BrandForMail, phone: string | null, replyTo: string | null, base: string | null): MailFooter {
   return {
     brandName: brand.name,
+    logoUrl: absoluteAssetUrl(brand.logoEmailUrl, base),
     companyName: brand.company?.name ?? null,
     companyAddress: brand.company?.address?.replace(/\s*\n\s*/g, ", ") ?? null,
     phone,
@@ -99,7 +102,7 @@ async function deliver(args: {
           });
     const sender = brand ? senderOf(brand) : systemSender(process.env);
     const footer = brand
-      ? footerOf(brand, "error" in sender ? null : sender.phone, "error" in sender ? null : sender.replyTo)
+      ? footerOf(brand, "error" in sender ? null : sender.phone, "error" in sender ? null : sender.replyTo, await appBaseUrl())
       : systemFooter();
     mail = await args.build(footer);
 
@@ -511,7 +514,7 @@ export async function sendBookingConfirmation(bookingId: string, opts: { userId?
 
 async function invoiceAttachment(invoiceId: string): Promise<Attachment> {
   const inv = await db.invoice.findUniqueOrThrow({ where: { id: invoiceId }, include: { originalInvoice: { select: { number: true } } } });
-  const pdf = await renderInvoicePdf({ ...inv, originalNumber: inv.originalInvoice?.number ?? null });
+  const pdf = await renderInvoicePdf({ ...inv, originalNumber: inv.originalInvoice?.number ?? null }, { logoPng: await logoForInvoice(inv) });
   return { filename: invoiceFileName(inv.number), content: Buffer.from(pdf), contentType: "application/pdf" };
 }
 
