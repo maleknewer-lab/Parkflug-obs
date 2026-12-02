@@ -104,6 +104,7 @@ export default async function BookedPage({ params }: { params: Promise<{ brand: 
           <span>{persons} {persons === 1 ? "Person" : "Personen"}</span>
           <span>{totalLabel("Gesamtpreis", booking.brand.company?.smallBusiness)}: {formatEuro(booking.priceCents)} €</span>
           {booking.paymentMethod === "CASH" && <span>Zahlung: Barzahlung bei Ankunft</span>}
+          {booking.paymentMethod === "EC" && <span>Zahlung: mit Karte vor Ort (Büro am Parkplatz)</span>}
           {online && booking.paid && <span>Zahlung: online bezahlt</span>}
         </div>
         <p className="pub-muted" style={{ margin: 0 }}>

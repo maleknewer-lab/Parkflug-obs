@@ -275,6 +275,8 @@ export async function sendArrivalReminders(now = new Date(), limit = 50): Promis
       transferStatus: "expected",
       arrivalAt: { gte: new Date(now.getTime() + 3 * 3_600_000), lte: new Date(now.getTime() + 26 * 3_600_000) },
       messages: { none: { kind: { in: ["arrival_reminder", "wa_reminder"] } } },
+      // Portal bookings get our service messages only when their channel has it switched on (Phase 8)
+      OR: [{ channelId: null }, { channel: { sendServiceEmail: true } }],
     },
     include: { customer: true, brand: { include: { company: true } } },
     orderBy: { arrivalAt: "asc" },

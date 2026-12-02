@@ -4,6 +4,7 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { createPublicBookingAction, type CheckoutState } from "@/app/actions/public-booking";
 import { quotePublicAction, type PublicQuoteView } from "@/app/actions/public-quote";
 import { formatEuro } from "@/lib/rates/form";
+import { defaultChoice, type MethodAvailability, type PaymentChoice } from "@/lib/payments/methods";
 
 // Public booking form: one page with six steps and a live summary — the layout of the approved prototype.
 // The price shown comes from the server (quotePublicAction); the final price is calculated again when the
@@ -37,7 +38,7 @@ export function BookingForm(props: {
   extras: ExtraOpt[];
   showSeats: boolean;
   freeCancelHours: number;
-  methods: { card: boolean; paypal: boolean }; // online methods the brand can take right now
+  methods: MethodAvailability; // methods the brand has switched on and can take right now
   onlineHint: string | null; // only given to logged-in staff
   checkoutKey: string;
   termsUrl: string | null;
@@ -66,7 +67,8 @@ export function BookingForm(props: {
   const [coupon, setCoupon] = useState("");
 
   // Choices that must survive a reset of the form after an error
-  const [payment, setPayment] = useState<"CARD" | "PAYPAL" | "CASH">(props.methods.card ? "CARD" : "CASH");
+  const [payment, setPayment] = useState<PaymentChoice>(defaultChoice(props.methods) ?? "CASH");
+  const online = payment === "CARD" || payment === "PAYPAL";
   const [terms, setTerms] = useState(false);
   const [sms, setSms] = useState(false);
   const [wa, setWa] = useState(false);
@@ -288,12 +290,20 @@ export function BookingForm(props: {
                 <span>PayPal<small>Zahlung über Ihr PayPal-Konto</small></span>
               </label>
             )}
-            <label>
-              <input type="radio" name="payment" value="CASH" checked={payment === "CASH"} onChange={() => setPayment("CASH")} />
-              <span>Bar vor Ort<small>Sie zahlen bei Ankunft am Parkplatz</small></span>
-            </label>
+            {props.methods.cash && (
+              <label>
+                <input type="radio" name="payment" value="CASH" checked={payment === "CASH"} onChange={() => setPayment("CASH")} />
+                <span>Bar vor Ort<small>Sie zahlen bar bei der Fahrzeugübergabe</small></span>
+              </label>
+            )}
+            {props.methods.ec && (
+              <label>
+                <input type="radio" name="payment" value="EC" checked={payment === "EC"} onChange={() => setPayment("EC")} />
+                <span>Karte vor Ort<small>Sie zahlen mit Karte im Büro am Parkplatz</small></span>
+              </label>
+            )}
           </div>
-          {payment !== "CASH" && (
+          {online && (
             <div className="pub-meta" style={{ marginTop: 8 }}>
               Nach „Weiter zur Zahlung“ geben Sie Ihre Zahlungsdaten sicher bei Stripe ein. Ihre Buchung wird nach erfolgreicher Zahlung bestätigt.
             </div>
@@ -324,7 +334,7 @@ export function BookingForm(props: {
 
           {state.error && <div className="pub-error" role="alert" style={{ marginTop: 12 }}>⚠ {state.error}</div>}
           <button type="submit" className="pub-btn go lg" disabled={pending} style={{ marginTop: 12 }}>
-            {pending ? "Bitte warten …" : payment === "CASH" ? "Verbindlich buchen" : "Weiter zur Zahlung"}
+            {pending ? "Bitte warten …" : online ? "Weiter zur Zahlung" : "Verbindlich buchen"}
           </button>
         </section>
       </div>

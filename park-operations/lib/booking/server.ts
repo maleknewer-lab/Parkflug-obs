@@ -205,9 +205,10 @@ export function storedOccupancy(priceBreakdown: unknown): number | null {
 export function breakdownJson(
   result: PriceResult,
   manualPriceCents: number | null,
-  meta: { seasonName?: string | null; occupancyPct?: number | null } = {},
+  meta: { seasonName?: string | null; occupancyPct?: number | null; channelName?: string | null } = {},
 ): Prisma.InputJsonObject {
   return {
+    ...(meta.channelName ? { portalChannel: meta.channelName } : {}), // price = the portal's price (Phase 8)
     seasonName: meta.seasonName ?? null,
     occupancyPct: meta.occupancyPct ?? null,
     parkingSurchargePct: result.parkingSurchargePct,

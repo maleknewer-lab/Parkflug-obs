@@ -85,7 +85,7 @@ describe("cash scope & revenue", () => {
 
 describe("navFor", () => {
   const keys = (r: "admin" | "dispo" | "fahrer") => navFor(r).map((i) => i.key);
-  it("admin sees all items", () => expect(keys("admin")).toHaveLength(14));
+  it("admin sees all items", () => expect(keys("admin")).toHaveLength(15));
   it("dispo sees the booking-page link, fahrer does not", () => {
     expect(keys("dispo")).toContain("buchen");
     expect(keys("fahrer")).not.toContain("buchen");
@@ -94,6 +94,7 @@ describe("navFor", () => {
     expect(keys("dispo")).not.toContain("rechnungen");
     expect(keys("dispo")).not.toContain("tarife");
     expect(keys("dispo")).not.toContain("firmen");
+    expect(keys("dispo")).not.toContain("kanaele");
     expect(keys("dispo")).not.toContain("mitarbeiter");
     expect(keys("dispo")).toContain("buchungen");
   });

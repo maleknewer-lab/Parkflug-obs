@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { loadPublicBrand } from "@/lib/booking/public-quote";
-import { methodsFor } from "@/lib/payments/methods";
+import { anyMethod, methodsFor } from "@/lib/payments/methods";
 import { ONLINE_HINT, onlineStatus } from "@/lib/payments/status";
 import { toBerlinLocalInput } from "@/lib/pricing";
 import { optionalStaff } from "@/lib/staff-optional";
@@ -31,6 +31,8 @@ export default async function PublicBookingPage({
 
   const staff = await optionalStaff();
   const status = onlineStatus(brand.paymentAccount, process.env);
+  // Only the methods the brand switched on (Tarife & Preise → Zahlungsarten) and can take right now
+  const methods = methodsFor(status, brand.paymentAccount, brand);
 
   const now = Date.now();
   const dayOf = (n: number) => toBerlinLocalInput(new Date(now + n * DAY)).slice(0, 10);
@@ -44,7 +46,7 @@ export default async function PublicBookingPage({
         <p>Parkplatz online buchen – Preis sofort, kostenlos stornieren bis {brand.freeCancelHours} Std. vor Ankunft.</p>
       </div>
 
-      {brand.rates.length === 0 ? (
+      {brand.rates.length === 0 || !anyMethod(methods) ? (
         <div className="pub-card">Online-Buchungen sind zurzeit nicht möglich. Bitte kontaktieren Sie uns direkt.</div>
       ) : (
         <BookingForm
@@ -54,8 +56,8 @@ export default async function PublicBookingPage({
           showSeats={brand.rates.some((r) => r.seatsEnabled ?? brand.seatsEnabled)}
           freeCancelHours={brand.freeCancelHours}
           smallBusiness={!!brand.company?.smallBusiness}
-          methods={methodsFor(status, brand.paymentAccount)}
-          onlineHint={staff && status !== "ok" ? ONLINE_HINT[status] : null}
+          methods={methods}
+          onlineHint={staff && brand.payOnlineEnabled && status !== "ok" ? ONLINE_HINT[status] : null}
           checkoutKey={crypto.randomUUID()}
           termsUrl={brand.termsUrl}
           whatsapp={brand.whatsappEnabled && !!brand.whatsappPhoneNumberId}

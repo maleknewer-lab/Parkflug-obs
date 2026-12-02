@@ -31,6 +31,9 @@ export async function loadPublicBrand(slug: string) {
       whatsappPhoneNumberId: true,
       seatsEnabled: true,
       statementDescriptor: true,
+      payCashEnabled: true,
+      payCardOnSiteEnabled: true,
+      payOnlineEnabled: true,
       paymentAccount: { select: { id: true, slug: true, name: true, envKey: true, active: true, paypalEnabled: true } },
       rates: {
         // Only rates that can actually be priced: active AND with a base price table

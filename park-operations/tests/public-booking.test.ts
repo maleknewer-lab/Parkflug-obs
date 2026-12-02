@@ -8,7 +8,7 @@ const valid: Record<string, string> = {
   firstName: "Max", lastName: "TESTmann", email: "Max@Example.test", phone: "+49 211 123456",
   arrivalAt: "2026-12-01T10:00", departureAt: "2026-12-05T18:00", adults: "2", plate: "d ab 1234",
 };
-const parse = (o: Record<string, string> = {}, payment: "CASH" | "ONLINE" = "CASH") =>
+const parse = (o: Record<string, string> = {}, payment: "CASH" | "EC" | "ONLINE" = "CASH") =>
   parsePublicBookingForm((n) => ({ ...valid, ...o })[n] ?? "", { extraIds: ["x1"], payment });
 
 describe("parsePublicBookingForm", () => {
@@ -28,6 +28,16 @@ describe("parsePublicBookingForm", () => {
       assert.equal(r.data.status, "confirmed");
       assert.equal(r.data.source, "WEBSITE");
       assert.equal(r.data.paymentMethod, "CASH");
+      assert.equal(r.data.paid, false);
+    }
+  });
+
+  it("card on site (Karte vor Ort) is confirmed, payment EC, not paid", () => {
+    const r = parse({}, "EC");
+    assert.ok(r.ok);
+    if (r.ok) {
+      assert.equal(r.data.status, "confirmed");
+      assert.equal(r.data.paymentMethod, "EC");
       assert.equal(r.data.paid, false);
     }
   });

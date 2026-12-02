@@ -97,28 +97,28 @@ enum MessageMode {
 // A brand belongs to a company. Invoice numbering (GoBD) and the Tageskasse / day closing are PER COMPANY.
 // Filled in the admin before Phase 5; brands may stay without a company until then (companyId optional).
 model Company {
-  id      String  @id @default(cuid())
-  name    String // legal name as printed on invoices
-  address String?
-  taxNo   String? // Steuernummer
-  vatId   String? // USt-IdNr.
-  bankName String?
-  iban     String?
-  bic      String?
-  email    String? // shown on invoices
-  phone    String? // shown on invoices
+  id            String   @id @default(cuid())
+  name          String // legal name as printed on invoices
+  address       String?
+  taxNo         String? // Steuernummer
+  vatId         String? // USt-IdNr.
+  bankName      String?
+  iban          String?
+  bic           String?
+  email         String? // shown on invoices
+  phone         String? // shown on invoices
   invoiceFooter String? // free text at the bottom of every invoice (e.g. Handelsregister, Geschäftsführer)
   // Short code in front of the invoice number: PG → PG-2026-000001. Unique, locked once invoices exist.
-  invoicePrefix String? @unique
+  invoicePrefix String?  @unique
   // Kleinunternehmer (§ 19 UStG): invoices without VAT and with the note "Umsatzsteuerfreie Leistungen gemäß § 19 UStG"
-  smallBusiness Boolean @default(false)
-  active  Boolean @default(true)
-  createdAt DateTime @default(now())
+  smallBusiness Boolean  @default(false)
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
 
-  brands       Brand[]
-  cashEntries  CashEntry[]
-  cashClosings CashClosing[]
-  invoices     Invoice[]
+  brands          Brand[]
+  cashEntries     CashEntry[]
+  cashClosings    CashClosing[]
+  invoices        Invoice[]
   invoiceCounters InvoiceCounter[]
 }
 
@@ -130,14 +130,14 @@ model Company {
 // Later (selling the system): each company connects its own account (Stripe Connect, direct charges);
 // that adds fields here, the payment code keeps reading the account from this table.
 model PaymentAccount {
-  id     String  @id @default(cuid())
-  slug   String  @unique // used in the webhook URL: /api/stripe/webhook/<slug>
-  name   String
-  envKey String
-  active Boolean @default(true)
+  id            String   @id @default(cuid())
+  slug          String   @unique // used in the webhook URL: /api/stripe/webhook/<slug>
+  name          String
+  envKey        String
+  active        Boolean  @default(true)
   // PayPal must be activated in the Stripe dashboard first; only then is it offered to customers
-  paypalEnabled Boolean @default(false)
-  createdAt DateTime @default(now())
+  paypalEnabled Boolean  @default(false)
+  createdAt     DateTime @default(now())
 
   brands   Brand[]
   payments Payment[]
@@ -145,102 +145,108 @@ model PaymentAccount {
 
 // ───────── Brands, lots, rates ─────────
 model Brand {
-  id    String  @id @default(cuid())
-  slug  String  @unique // parkflug, dus-valet …
-  name  String
-  domain String?
-  logoUrl String?
-  colors Json? // { brand, accent, … } for the public booking page
-  emailSender String?
-  termsUrl String? // AGB on the brand's WordPress site
-  impressumUrl String? // Impressum on the brand's WordPress site
-  privacyUrl   String? // Datenschutz on the brand's WordPress site
+  id            String  @id @default(cuid())
+  slug          String  @unique // parkflug, dus-valet …
+  name          String
+  domain        String?
+  logoUrl       String?
+  colors        Json? // { brand, accent, … } for the public booking page
+  emailSender   String?
+  termsUrl      String? // AGB on the brand's WordPress site
+  impressumUrl  String? // Impressum on the brand's WordPress site
+  privacyUrl    String? // Datenschutz on the brand's WordPress site
   invoiceSender Json? // company, address, taxNo, vatId, bank — filled in Phase 5
-  active Boolean @default(true)
+  active        Boolean @default(true)
 
   companyId String?
   company   Company? @relation(fields: [companyId], references: [id])
 
   // Online payment: which Stripe account receives this brand's payments (null = online payment off)
-  paymentAccountId String?
-  paymentAccount   PaymentAccount? @relation(fields: [paymentAccountId], references: [id])
-  statementDescriptor String? // suffix on the customer's card statement, e.g. "PARKFLUG"
+  paymentAccountId     String?
+  paymentAccount       PaymentAccount? @relation(fields: [paymentAccountId], references: [id])
+  statementDescriptor  String? // suffix on the customer's card statement, e.g. "PARKFLUG"
+  // Payment methods offered on the booking page (Phase 8.1, Fawaz 2026-12-02). At least one stays on;
+  // the server rejects a switched-off method. Online additionally needs a working payment account.
+  payCashEnabled       Boolean         @default(true) // Bar vor Ort (the driver collects at the lot)
+  payCardOnSiteEnabled Boolean         @default(false) // Karte vor Ort (EC / card at the office)
+  payOnlineEnabled     Boolean         @default(true) // Online (Stripe: card, PayPal …)
 
   // Sender of e-mails (Phase 3 PR 3) and SMS (Phase 6): from the brand, never hard-coded
-  emailFromName    String?
-  emailFromAddress String?
-  emailReplyTo     String?
-  smsSenderName    String?
-  contactPhone     String? // phone number printed in messages (and later the WhatsApp number); falls back to Company.phone
-  messageMode      MessageMode @default(TEST)
-  testRecipients   String? // e-mail addresses / phone numbers that receive messages in TEST mode (comma or line separated)
+  emailFromName         String?
+  emailFromAddress      String?
+  emailReplyTo          String?
+  smsSenderName         String?
+  contactPhone          String? // phone number printed in messages (and later the WhatsApp number); falls back to Company.phone
+  messageMode           MessageMode @default(TEST)
+  testRecipients        String? // e-mail addresses / phone numbers that receive messages in TEST mode (comma or line separated)
   // WhatsApp Cloud API (Phase 6.3): the Meta "phone number ID" (not secret; the token is WHATSAPP_TOKEN)
   whatsappPhoneNumberId String?
-  whatsappEnabled       Boolean @default(false)
+  whatsappEnabled       Boolean     @default(false)
   whatsappLandingNote   String? // sentence in the "landed" message, e.g. where the driver waits
   // Thank-you / review e-mail after the pickup (Phase 6.5): link per brand (Trustpilot, Google …)
-  reviewEnabled    Boolean @default(false)
-  reviewUrl        String?
-  reviewDelayHours Int     @default(24)
+  reviewEnabled         Boolean     @default(false)
+  reviewUrl             String?
+  reviewDelayHours      Int         @default(24)
 
   // Online booking: unpaid online bookings are cancelled after this many minutes (used from PR 2b)
   unpaidHoldMinutes Int @default(30)
 
   // Persons & child seats (CHANGES.md, 2026-11-21)
-  personsIncluded     Int     @default(3)
-  extraPersonPriceCents Int   @default(1000)
-  kidsCountAsPerson   Boolean @default(true)
-  seatsEnabled        Boolean @default(true)
-  seatPriceCents      Int     @default(0)
+  personsIncluded       Int     @default(3)
+  extraPersonPriceCents Int     @default(1000)
+  kidsCountAsPerson     Boolean @default(true)
+  seatsEnabled          Boolean @default(true)
+  seatPriceCents        Int     @default(0)
 
   // Rules (ParkFlug seed values; configurable per brand)
-  minLeadHours        Int @default(2)
-  freeCancelHours     Int @default(24)
-  oversizeSurchargePct Int @default(25)
+  minLeadHours            Int @default(2)
+  freeCancelHours         Int @default(24)
+  oversizeSurchargePct    Int @default(25)
   overstayFeeGarageCents  Int @default(2000)
   overstayFeeOutdoorCents Int @default(1500)
-  vatRateBp           Int @default(1900) // basis points; keep configurable (open question)
-  openingFloatCents   Int @default(15000) // Wechselgeld
-  returningDiscountPct Int @default(0) // Phase 2: optional returning-customer discount on rebook
+  vatRateBp               Int @default(1900) // basis points; keep configurable (open question)
+  openingFloatCents       Int @default(15000) // Wechselgeld
+  returningDiscountPct    Int @default(0) // Phase 2: optional returning-customer discount on rebook
 
   // Phase 7.3: price surcharge by lot occupancy (website bookings). Tiers = [{ minPct, surchargePct }]
-  dynamicPricingEnabled Boolean @default(false)
-  dynamicPricingTiers   Json?
+  dynamicPricingEnabled   Boolean @default(false)
+  dynamicPricingTiers     Json?
   // Phase 7.2: shuttle capacity per time window (persons per window, arrivals and pickups separately)
   shuttleCapEnabled       Boolean @default(false)
   shuttleCapWindowMinutes Int     @default(30)
   shuttleCapMaxPersons    Int     @default(0)
 
-  locations Location[]
-  rates     Rate[]
-  seasons   Season[]
-  extras    Extra[]
-  coupons   Coupon[]
+  locations      Location[]
+  rates          Rate[]
+  seasons        Season[]
+  extras         Extra[]
+  coupons        Coupon[]
   blockedPeriods BlockedPeriod[]
-  campaigns Campaign[]
-  bookings  Booking[]
-  invoices  Invoice[]
-  users     User[]
+  campaigns      Campaign[]
+  channels       Channel[]
+  bookings       Booking[]
+  invoices       Invoice[]
+  users          User[]
 }
 
 model Location {
-  id      String  @id @default(cuid())
-  brandId String
-  brand   Brand   @relation(fields: [brandId], references: [id])
-  name    String
-  type    LotType
-  capacity Int    @default(0)
-  spaces  ParkingSpace[]
+  id             String          @id @default(cuid())
+  brandId        String
+  brand          Brand           @relation(fields: [brandId], references: [id])
+  name           String
+  type           LotType
+  capacity       Int             @default(0)
+  spaces         ParkingSpace[]
   blockedPeriods BlockedPeriod[]
-  rates   Rate[]
+  rates          Rate[]
 
   @@index([brandId])
 }
 
 model ParkingSpace {
-  id         String   @id @default(cuid())
+  id         String    @id @default(cuid())
   locationId String
-  location   Location @relation(fields: [locationId], references: [id])
+  location   Location  @relation(fields: [locationId], references: [id])
   label      String
   bookings   Booking[]
 
@@ -269,28 +275,29 @@ model Rate {
 
   priceTables PriceTable[]
   bookings    Booking[]
+  channelMaps ChannelRateMap[]
 
   @@index([brandId])
 }
 
 model Season {
-  id       String  @id @default(cuid())
-  brandId  String
-  brand    Brand   @relation(fields: [brandId], references: [id])
-  name     String
-  color    String?
-  active   Boolean @default(true)
-  priority Int     @default(0) // higher wins if seasons overlap
-  ranges   SeasonRange[]
+  id          String        @id @default(cuid())
+  brandId     String
+  brand       Brand         @relation(fields: [brandId], references: [id])
+  name        String
+  color       String?
+  active      Boolean       @default(true)
+  priority    Int           @default(0) // higher wins if seasons overlap
+  ranges      SeasonRange[]
   priceTables PriceTable[]
 
   @@index([brandId])
 }
 
 model SeasonRange {
-  id       String   @id @default(cuid())
-  seasonId String
-  season   Season   @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  id        String   @id @default(cuid())
+  seasonId  String
+  season    Season   @relation(fields: [seasonId], references: [id], onDelete: Cascade)
   startDate DateTime @db.Date
   endDate   DateTime @db.Date
   yearly    Boolean  @default(true) // true = the same days every year (only day + month count)
@@ -298,13 +305,13 @@ model SeasonRange {
 
 // seasonId = null → base price list (valid all year)
 model PriceTable {
-  id        String  @id @default(cuid())
-  rateId    String
-  rate      Rate    @relation(fields: [rateId], references: [id], onDelete: Cascade)
-  seasonId  String?
-  season    Season? @relation(fields: [seasonId], references: [id])
+  id            String  @id @default(cuid())
+  rateId        String
+  rate          Rate    @relation(fields: [rateId], references: [id], onDelete: Cascade)
+  seasonId      String?
+  season        Season? @relation(fields: [seasonId], references: [id])
   dayPriceCents Int[] // index 0 = 1 day … index 29 = 30 days
-  extraDayCents Int   // price per day beyond 30
+  extraDayCents Int // price per day beyond 30
 
   // NOTE: Postgres allows several NULL seasonId rows. One base table per rate is enforced
   // by a partial unique index added by hand in the phase2_pricing_fields migration:
@@ -313,33 +320,33 @@ model PriceTable {
 }
 
 model Extra {
-  id         String  @id @default(cuid())
-  brandId    String
-  brand      Brand   @relation(fields: [brandId], references: [id])
-  name       String
-  priceCents Int
-  active     Boolean @default(true)
+  id            String         @id @default(cuid())
+  brandId       String
+  brand         Brand          @relation(fields: [brandId], references: [id])
+  name          String
+  priceCents    Int
+  active        Boolean        @default(true)
   bookingExtras BookingExtra[]
 }
 
 model Coupon {
-  id         String   @id @default(cuid())
-  brandId    String?
-  brand      Brand?   @relation(fields: [brandId], references: [id])
-  code       String   @unique
-  kind       DiscountKind
-  value      Int // cents for FIXED, percent for PERCENT
-  validFrom  DateTime?
-  validUntil DateTime?
-  source     String? // campaign name
-  active     Boolean  @default(true)
+  id          String       @id @default(cuid())
+  brandId     String?
+  brand       Brand?       @relation(fields: [brandId], references: [id])
+  code        String       @unique
+  kind        DiscountKind
+  value       Int // cents for FIXED, percent for PERCENT
+  validFrom   DateTime?
+  validUntil  DateTime?
+  source      String? // campaign name
+  active      Boolean      @default(true)
   // Phase 7.4: optional limit of uses (non-cancelled bookings) and travel period (arrival day, Berlin)
   maxUses     Int?
-  arrivalFrom DateTime? @db.Date
-  arrivalTo   DateTime? @db.Date
-  createdAt   DateTime  @default(now())
-  bookings   Booking[]
-  campaigns  Campaign[]
+  arrivalFrom DateTime?    @db.Date
+  arrivalTo   DateTime?    @db.Date
+  createdAt   DateTime     @default(now())
+  bookings    Booking[]
+  campaigns   Campaign[]
 }
 
 // Phase 7.2: days a brand (or one lot) takes no online bookings: no drop-off and no pickup on these days.
@@ -361,44 +368,86 @@ model BlockedPeriod {
 // Phase 7.5: "Angebote senden" — one offer per period: a coupon (created with the campaign) sent by e-mail
 // to the chosen audience. Sent in batches by the notifications cron; every mail is a Message row.
 model Campaign {
-  id          String   @id @default(cuid())
-  brandId     String
-  brand       Brand    @relation(fields: [brandId], references: [id])
-  name        String
-  couponId    String
-  coupon      Coupon   @relation(fields: [couponId], references: [id])
-  channel     MessageChannel @default(EMAIL)
-  audience    String // all | returning | inactive
+  id             String         @id @default(cuid())
+  brandId        String
+  brand          Brand          @relation(fields: [brandId], references: [id])
+  name           String
+  couponId       String
+  coupon         Coupon         @relation(fields: [couponId], references: [id])
+  channel        MessageChannel @default(EMAIL)
+  audience       String // all | returning | inactive
   inactiveMonths Int?
-  subject     String
-  body        String
-  status      String   @default("queued") // queued | sending | done | cancelled
-  recipients  Int      @default(0) // planned when created
-  createdById String?
-  createdAt   DateTime @default(now())
-  finishedAt  DateTime?
-  messages    Message[]
+  subject        String
+  body           String
+  status         String         @default("queued") // queued | sending | done | cancelled
+  recipients     Int            @default(0) // planned when created
+  createdById    String?
+  createdAt      DateTime       @default(now())
+  finishedAt     DateTime?
+  messages       Message[]
 
   @@index([status])
 }
 
+// ───────── Channels (Phase 8) ─────────
+// A channel = one place bookings come from besides our own website / phone: a portal (Parkos …) or X-Park.
+// One row per brand and portal (a brand is registered on a portal separately). Portal prices are set in the
+// portal's own extranet: an imported booking keeps the portal price, our price tables never recalculate it.
+// Secrets (API keys) never live here: `apiKeyEnv` names the environment variable (like PaymentAccount.envKey).
+model Channel {
+  id               String   @id @default(cuid())
+  brandId          String
+  brand            Brand    @relation(fields: [brandId], references: [id])
+  name             String // shown in lists, Tageskasse and reports, e.g. "Parkos"
+  kind             String   @default("PORTAL") // PORTAL | XPARK
+  intake           String   @default("MANUAL") // MANUAL | API_PULL | WEBHOOK | EMAIL — how bookings arrive
+  commissionBp     Int      @default(0) // commission in basis points of the gross price (2000 = 20 %)
+  // true: the customer pays the portal (booking "bezahlt – Partner", the driver collects nothing);
+  // false: the customer pays on site
+  paidToPortal     Boolean  @default(true)
+  // our own service e-mail (confirmation with QR + directions, no marketing) for this channel's bookings
+  sendServiceEmail Boolean  @default(false)
+  apiBaseUrl       String? // for API_PULL (e.g. X-Park), not secret
+  apiKeyEnv        String? // NAME of the environment variable holding the key, e.g. XPARK_API_KEY_DUS
+  note             String?
+  active           Boolean  @default(true)
+  createdAt        DateTime @default(now())
+
+  rateMaps ChannelRateMap[]
+  bookings Booking[]
+
+  @@unique([brandId, name])
+}
+
+// The portal's product / lot code → our rate (used by imports; manual entry picks the rate directly)
+model ChannelRateMap {
+  id           String  @id @default(cuid())
+  channelId    String
+  channel      Channel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  externalCode String
+  rateId       String
+  rate         Rate    @relation(fields: [rateId], references: [id])
+
+  @@unique([channelId, externalCode])
+}
+
 // ───────── Customers & bookings ─────────
 model Customer {
-  id        String  @id @default(cuid())
-  firstName String
-  lastName  String
-  email     String
-  phone     String?
-  company   String?
+  id           String  @id @default(cuid())
+  firstName    String
+  lastName     String
+  email        String
+  phone        String?
+  company      String?
   internalNote String?
 
   // Marketing consent (UWG §7 / DSGVO) — used from Phase 7, stored from day one
-  emailOptOutAt    DateTime?
-  smsOptInAt       DateTime?
-  smsOptInSource   String?
-  smsOptOutAt      DateTime?
+  emailOptOutAt  DateTime?
+  smsOptInAt     DateTime?
+  smsOptInSource String?
+  smsOptOutAt    DateTime?
 
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
   bookings  Booking[]
   messages  Message[]
 
@@ -408,20 +457,20 @@ model Customer {
 }
 
 model Booking {
-  id      String @id @default(cuid())
-  code    String @unique // 9 characters, e.g. KTOYG1199; also in the QR code
-  brandId String
-  brand   Brand  @relation(fields: [brandId], references: [id])
+  id         String   @id @default(cuid())
+  code       String   @unique // 9 characters, e.g. KTOYG1199; also in the QR code
+  brandId    String
+  brand      Brand    @relation(fields: [brandId], references: [id])
   customerId String
   customer   Customer @relation(fields: [customerId], references: [id])
-  rateId  String
-  rate    Rate   @relation(fields: [rateId], references: [id])
+  rateId     String
+  rate       Rate     @relation(fields: [rateId], references: [id])
 
   status         BookingStatus  @default(unconfirmed)
   transferStatus TransferStatus @default(expected)
 
-  arrivalAt   DateTime
-  departureAt DateTime
+  arrivalAt      DateTime
+  departureAt    DateTime
   outboundFlight String?
   returnFlight   String?
 
@@ -436,13 +485,13 @@ model Booking {
   vehicle  String?
   oversize Boolean @default(false)
 
-  priceCents    Int
-  discountCents Int     @default(0)
+  priceCents     Int
+  discountCents  Int            @default(0)
   priceBreakdown Json? // lines: parking, extra persons, oversize, extras, seats, coupon (Phase 2)
-  paid          Boolean       @default(false)
-  paymentMethod PaymentMethod?
-  couponId      String?
-  coupon        Coupon?       @relation(fields: [couponId], references: [id])
+  paid           Boolean        @default(false)
+  paymentMethod  PaymentMethod?
+  couponId       String?
+  coupon         Coupon?        @relation(fields: [couponId], references: [id])
 
   customerNote String? // written by the customer
   internalNote String? // staff only — never shown to the customer
@@ -461,9 +510,13 @@ model Booking {
   billingVatId   String?
 
   // Channel
-  source        BookingSource @default(WEBSITE)
-  externalRef   String? // portal / X-Park booking number
+  source          BookingSource @default(WEBSITE)
+  externalRef     String? // portal / X-Park booking number
   commissionCents Int? // reporting only
+  // Phase 8: the channel (portal / X-Park) the booking came from; one booking per channel + externalRef
+  // (partial unique index in prisma/partial-index.sql)
+  channelId       String?
+  channel         Channel?      @relation(fields: [channelId], references: [id])
 
   // Public checkout: random key made when the form is shown; a double click / retry with the same key
   // returns the same booking instead of creating a second one.
@@ -478,25 +531,20 @@ model Booking {
   rebookings     Booking[] @relation("Rebook")
 
   arrivalDriverId String?
-  arrivalDriver   User? @relation("ArrivalDriver", fields: [arrivalDriverId], references: [id])
+  arrivalDriver   User?   @relation("ArrivalDriver", fields: [arrivalDriverId], references: [id])
   pickupDriverId  String?
-  pickupDriver    User? @relation("PickupDriver", fields: [pickupDriverId], references: [id])
+  pickupDriver    User?   @relation("PickupDriver", fields: [pickupDriverId], references: [id])
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  extras    BookingExtra[]
-  payments  Payment[]
-  handover  HandoverProtocol?
-  invoices  Invoice[]
-  cashEntries CashEntry[]
-  messages  Message[]
-  activity  ActivityLog[]
-
-  @@index([brandId, arrivalAt])
-  @@index([brandId, departureAt])
-  @@index([plate])
-  @@index([status])
+  extras           BookingExtra[]
+  payments         Payment[]
+  handover         HandoverProtocol?
+  invoices         Invoice[]
+  cashEntries      CashEntry[]
+  messages         Message[]
+  activity         ActivityLog[]
   // Contact typed with THIS booking when it differs from the customer record (a website visitor never
   // overwrites an existing customer, but the booking must keep the name/phone that were typed). null = same.
   contactFirstName String?
@@ -506,48 +554,54 @@ model Booking {
   // number typed / confirmed with it (not marketing — that is Customer.smsOptInAt)
   whatsappPhone    String?
   whatsappOptInAt  DateTime?
-  flights   FlightCheck[]
+  flights          FlightCheck[]
+
+  @@index([brandId, arrivalAt])
+  @@index([brandId, departureAt])
+  @@index([plate])
+  @@index([status])
+  @@index([channelId, arrivalAt])
 }
 
 model BookingExtra {
-  id        String  @id @default(cuid())
-  bookingId String
-  booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  extraId   String
-  extra     Extra   @relation(fields: [extraId], references: [id])
-  quantity  Int     @default(1)
+  id         String  @id @default(cuid())
+  bookingId  String
+  booking    Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  extraId    String
+  extra      Extra   @relation(fields: [extraId], references: [id])
+  quantity   Int     @default(1)
   priceCents Int
 }
 
 model Payment {
-  id        String @id @default(cuid())
-  bookingId String
-  booking   Booking @relation(fields: [bookingId], references: [id])
-  method    PaymentMethod
-  status    PaymentStatus @default(PENDING)
-  amountCents   Int
-  refundedCents Int @default(0)
-  stripePaymentIntentId String? @unique
+  id                    String          @id @default(cuid())
+  bookingId             String
+  booking               Booking         @relation(fields: [bookingId], references: [id])
+  method                PaymentMethod
+  status                PaymentStatus   @default(PENDING)
+  amountCents           Int
+  refundedCents         Int             @default(0)
+  stripePaymentIntentId String?         @unique
   // Which Stripe account took this payment — refunds always go back to the same account
-  paymentAccountId String?
-  paymentAccount   PaymentAccount? @relation(fields: [paymentAccountId], references: [id])
-  receivedById String?
-  receivedBy   User?  @relation(fields: [receivedById], references: [id])
-  paidAt    DateTime?
-  createdAt DateTime @default(now())
+  paymentAccountId      String?
+  paymentAccount        PaymentAccount? @relation(fields: [paymentAccountId], references: [id])
+  receivedById          String?
+  receivedBy            User?           @relation(fields: [receivedById], references: [id])
+  paidAt                DateTime?
+  createdAt             DateTime        @default(now())
 }
 
 model HandoverProtocol {
-  id        String  @id @default(cuid())
-  bookingId String  @unique
-  booking   Booking @relation(fields: [bookingId], references: [id])
-  mileage   Int?
-  photoUrls String[]
+  id           String    @id @default(cuid())
+  bookingId    String    @unique
+  booking      Booking   @relation(fields: [bookingId], references: [id])
+  mileage      Int?
+  photoUrls    String[]
   signatureUrl String?
   createdById  String
-  createdBy    User    @relation(fields: [createdById], references: [id])
-  createdAt DateTime @default(now())
-  emailedAt DateTime?
+  createdBy    User      @relation(fields: [createdById], references: [id])
+  createdAt    DateTime  @default(now())
+  emailedAt    DateTime?
 }
 
 // ───────── Invoices (GoBD) — Phase 5 ─────────
@@ -557,35 +611,35 @@ model HandoverProtocol {
 // (negative amounts, own number, reference to the original) and then a new invoice.
 // seller / buyer / service are snapshots taken when the invoice is issued.
 model Invoice {
-  id      String @id @default(cuid())
-  number  String @unique // PG-2026-000001
-  kind    InvoiceKind @default(INVOICE)
-  companyId String
-  company   Company @relation(fields: [companyId], references: [id])
-  year    Int
-  seq     Int
-  brandId String
-  brand   Brand  @relation(fields: [brandId], references: [id])
-  bookingId String
-  booking   Booking @relation(fields: [bookingId], references: [id])
-  originalInvoiceId String? @unique // set on STORNO; at most one storno per invoice
-  originalInvoice   Invoice?  @relation("Storno", fields: [originalInvoiceId], references: [id])
-  storno            Invoice?  @relation("Storno")
-  vatRateBp  Int // basis points, e.g. 1900 = 19 %
-  netCents   Int
-  vatCents   Int
-  grossCents Int // negative on STORNO
-  lines      Json // [{ label, quantity, unitCents, totalCents }] gross amounts
-  seller     Json // company + brand name at issue time
-  buyer      Json // customer / billing data at issue time
-  service    Json // booking code, plate, period, rate
-  reason     String? // why a storno was made
-  createdById String?
-  createdBy   User?   @relation(fields: [createdById], references: [id])
-  issuedAt   DateTime @default(now())
-  sentAt     DateTime?
-  paidAt     DateTime?
-  pdfPath    String?
+  id                String      @id @default(cuid())
+  number            String      @unique // PG-2026-000001
+  kind              InvoiceKind @default(INVOICE)
+  companyId         String
+  company           Company     @relation(fields: [companyId], references: [id])
+  year              Int
+  seq               Int
+  brandId           String
+  brand             Brand       @relation(fields: [brandId], references: [id])
+  bookingId         String
+  booking           Booking     @relation(fields: [bookingId], references: [id])
+  originalInvoiceId String?     @unique // set on STORNO; at most one storno per invoice
+  originalInvoice   Invoice?    @relation("Storno", fields: [originalInvoiceId], references: [id])
+  storno            Invoice?    @relation("Storno")
+  vatRateBp         Int // basis points, e.g. 1900 = 19 %
+  netCents          Int
+  vatCents          Int
+  grossCents        Int // negative on STORNO
+  lines             Json // [{ label, quantity, unitCents, totalCents }] gross amounts
+  seller            Json // company + brand name at issue time
+  buyer             Json // customer / billing data at issue time
+  service           Json // booking code, plate, period, rate
+  reason            String? // why a storno was made
+  createdById       String?
+  createdBy         User?       @relation(fields: [createdById], references: [id])
+  issuedAt          DateTime    @default(now())
+  sentAt            DateTime?
+  paidAt            DateTime?
+  pdfPath           String?
 
   @@unique([companyId, year, seq])
   @@index([bookingId])
@@ -596,25 +650,25 @@ model InvoiceCounter {
   companyId String
   company   Company @relation(fields: [companyId], references: [id])
   year      Int
-  last      Int @default(0)
+  last      Int     @default(0)
 
   @@id([companyId, year])
 }
 
 // ───────── Cash register ─────────
 model CashEntry {
-  id        String @id @default(cuid())
-  kind      CashEntryKind @default(PAYMENT)
-  method    PaymentMethod // CASH or EC
+  id          String        @id @default(cuid())
+  kind        CashEntryKind @default(PAYMENT)
+  method      PaymentMethod // CASH or EC
   amountCents Int
-  bookingId String?
-  booking   Booking? @relation(fields: [bookingId], references: [id])
-  userId    String
-  user      User @relation(fields: [userId], references: [id])
+  bookingId   String?
+  booking     Booking?      @relation(fields: [bookingId], references: [id])
+  userId      String
+  user        User          @relation(fields: [userId], references: [id])
   // Register = company (legal entity) of the booking's brand; null while brands have no company yet
-  companyId String?
-  company   Company? @relation(fields: [companyId], references: [id])
-  createdAt DateTime @default(now())
+  companyId   String?
+  company     Company?      @relation(fields: [companyId], references: [id])
+  createdAt   DateTime      @default(now())
 
   @@index([userId, createdAt])
   @@index([createdAt])
@@ -622,20 +676,20 @@ model CashEntry {
 
 // Never edited after creation (GoBD); corrections are new entries.
 model CashClosing {
-  id          String @id @default(cuid())
-  date        DateTime @db.Date
+  id                String   @id @default(cuid())
+  date              DateTime @db.Date
   openingFloatCents Int
-  expectedCents Int
-  countedCents  Int
-  differenceCents Int
-  cashCents   Int @default(0) // cash taken that day (expected = opening float + cash)
-  note        String?
+  expectedCents     Int
+  countedCents      Int
+  differenceCents   Int
+  cashCents         Int      @default(0) // cash taken that day (expected = opening float + cash)
+  note              String?
   // Register = company; null = brands without a company yet (one shared register)
-  companyId   String?
-  company     Company? @relation(fields: [companyId], references: [id])
-  userId      String
-  user        User @relation(fields: [userId], references: [id])
-  createdAt   DateTime @default(now())
+  companyId         String?
+  company           Company? @relation(fields: [companyId], references: [id])
+  userId            String
+  user              User     @relation(fields: [userId], references: [id])
+  createdAt         DateTime @default(now())
 
   @@index([date])
 }
@@ -645,21 +699,21 @@ model CashClosing {
 // Flight status (Phase 6.4): last answer of the flight-data API per booking and leg ("return" = the
 // flight landing at DUS, which decides the pickup). One row per booking + leg, updated by the cron.
 model FlightCheck {
-  id           String    @id @default(cuid())
-  bookingId    String
-  booking      Booking   @relation(fields: [bookingId], references: [id])
-  leg          String    @default("return")
-  flightNumber String
-  state        String // scheduled | enroute | landed | canceled | diverted | unknown | notfound | error
-  statusText   String?
-  scheduledAt  DateTime?
-  expectedAt   DateTime?
-  actualAt     DateTime?
-  delayMin     Int?
-  origin       String?
-  error        String?
-  checkedAt    DateTime
-  calls        Int       @default(0) // API calls spent on this booking (quota control)
+  id               String    @id @default(cuid())
+  bookingId        String
+  booking          Booking   @relation(fields: [bookingId], references: [id])
+  leg              String    @default("return")
+  flightNumber     String
+  state            String // scheduled | enroute | landed | canceled | diverted | unknown | notfound | error
+  statusText       String?
+  scheduledAt      DateTime?
+  expectedAt       DateTime?
+  actualAt         DateTime?
+  delayMin         Int?
+  origin           String?
+  error            String?
+  checkedAt        DateTime
+  calls            Int       @default(0) // API calls spent on this booking (quota control)
   landedNotifiedAt DateTime? // landing message sent (Phase 6.3)
 
   @@unique([bookingId, leg])
@@ -667,26 +721,26 @@ model FlightCheck {
 }
 
 model Message {
-  id         String @id @default(cuid())
+  id         String         @id @default(cuid())
   channel    MessageChannel
   kind       String? // booking_confirmation | booking_update | invoice | cancellation | test
   to         String
   subject    String?
   body       String
-  status     String @default("queued")
+  status     String         @default("queued")
   error      String? // why it failed or was skipped
   providerId String? // message id from the SMTP server / provider
   brandId    String?
   bookingId  String?
-  booking    Booking?  @relation(fields: [bookingId], references: [id])
+  booking    Booking?       @relation(fields: [bookingId], references: [id])
   customerId String?
-  customer   Customer? @relation(fields: [customerId], references: [id])
+  customer   Customer?      @relation(fields: [customerId], references: [id])
   invoiceId  String?
   userId     String? // staff member who sent it by hand (null = automatic)
   campaignId String?
-  campaign   Campaign? @relation(fields: [campaignId], references: [id])
+  campaign   Campaign?      @relation(fields: [campaignId], references: [id])
   sentAt     DateTime?
-  createdAt  DateTime @default(now())
+  createdAt  DateTime       @default(now())
 
   @@index([bookingId])
   @@index([createdAt])
@@ -695,49 +749,49 @@ model Message {
 }
 
 model User {
-  id           String  @id @default(cuid())
-  email        String  @unique // stored lower-case
+  id           String   @id @default(cuid())
+  email        String   @unique // stored lower-case
   name         String
   passwordHash String
   role         Role
-  active       Boolean @default(true)
-  allBrands    Boolean @default(true)
+  active       Boolean  @default(true)
+  allBrands    Boolean  @default(true)
   brands       Brand[]
   createdAt    DateTime @default(now())
 
-  shifts       Shift[]
-  cashEntries  CashEntry[]
-  cashClosings CashClosing[]
-  payments     Payment[]
-  protocols    HandoverProtocol[]
-  arrivalBookings Booking[] @relation("ArrivalDriver")
-  pickupBookings  Booking[] @relation("PickupDriver")
-  activity     ActivityLog[]
-  invoices     Invoice[]
-  tokens       UserToken[]
+  shifts          Shift[]
+  cashEntries     CashEntry[]
+  cashClosings    CashClosing[]
+  payments        Payment[]
+  protocols       HandoverProtocol[]
+  arrivalBookings Booking[]          @relation("ArrivalDriver")
+  pickupBookings  Booking[]          @relation("PickupDriver")
+  activity        ActivityLog[]
+  invoices        Invoice[]
+  tokens          UserToken[]
 }
 
 // One-time links for staff (Phase 6.2): "invite" (set the first password) and "reset" (new password).
 // Only the SHA-256 of the token is stored; the link itself exists only in the e-mail.
 model UserToken {
-  id        String   @id @default(cuid())
-  userId    String
-  user      User     @relation(fields: [userId], references: [id])
-  purpose   String // invite | reset
-  tokenHash String   @unique
-  expiresAt DateTime
-  usedAt    DateTime?
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id])
+  purpose     String // invite | reset
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  usedAt      DateTime?
   createdById String?
-  createdAt DateTime @default(now())
+  createdAt   DateTime  @default(now())
 
   @@index([userId])
 }
 
 model Shift {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   userId    String
-  user      User     @relation(fields: [userId], references: [id])
-  startedAt DateTime @default(now())
+  user      User      @relation(fields: [userId], references: [id])
+  startedAt DateTime  @default(now())
   endedAt   DateTime?
 
   @@index([userId, startedAt])

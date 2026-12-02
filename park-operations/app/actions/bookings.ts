@@ -18,10 +18,11 @@ import { breakdownJson, computeBookingPrice, recomputeStoredBooking, storedOccup
 import { manualPriceOf } from "@/lib/booking/values";
 import { db } from "@/lib/db";
 import { syncBookingInvoice } from "@/lib/invoices/server";
-import { sendCancellationEmail } from "@/lib/notifications/server";
+import { sendBookingConfirmation, sendCancellationEmail } from "@/lib/notifications/server";
 import { refundOnline, releasePendingPayments } from "@/lib/payments/refund";
 import { priceDifference } from "@/lib/pricing";
-import { formatEuro } from "@/lib/rates/form";
+import { formatEuro, parseEuro } from "@/lib/rates/form";
+import { applyChannel } from "@/lib/channels";
 
 function text(fd: FormData, name: string): string {
   return String(fd.get(name) ?? "").trim();
@@ -73,12 +74,29 @@ async function createBooking(fd: FormData) {
 
   const parsed = parseBookingForm((n) => text(fd, n), { extraIds: rate.brand.extras.map((e) => e.id) });
   if (!parsed.ok) fail(parsed.error);
-  const d = parsed.data;
+  let d = parsed.data;
+
+  // Portal booking entered by the office (Phase 8): the portal's price is kept, commission from the channel
+  const channelId = text(fd, "channelId");
+  const channel = channelId
+    ? await db.channel.findUnique({ where: { id: channelId }, select: { id: true, brandId: true, name: true, kind: true, commissionBp: true, paidToPortal: true, sendServiceEmail: true, active: true } })
+    : null;
+  if (channelId && (!channel || channel.brandId !== rate.brandId || !channel.active)) fail("Kanal nicht gefunden (nur aktive Kanäle der Marke)");
+  if (channel) {
+    const portalRaw = text(fd, "portalPrice");
+    const portalPrice = portalRaw === "" ? null : parseEuro(portalRaw);
+    if (portalRaw !== "" && portalPrice === null) fail("Preis laut Portal: ungültiger Betrag");
+    const applied = applyChannel(d, channel, portalPrice);
+    if (!applied.ok) fail(applied.error);
+    d = applied.data;
+    const dup = await db.booking.findFirst({ where: { channelId: channel.id, externalRef: d.externalRef }, select: { code: true } });
+    if (dup) fail(`${channel.name}-Buchung ${d.externalRef} ist schon eingetragen (Buchung ${dup.code})`);
+  }
 
   // Occupancy surcharge for staff bookings too (Fawaz 2026-12-01); a typed manual price still wins
   const priced = await computeBookingPrice({ rateId, data: d, applyOccupancy: true, now: new Date() });
   if (!priced.ok) fail(priced.error);
-  const meta = { seasonName: priced.seasonName, occupancyPct: priced.occupancyPct };
+  const meta = { seasonName: priced.seasonName, occupancyPct: priced.occupancyPct, channelName: channel?.name ?? null };
   const priceCents = d.manualPriceCents ?? priced.result.totalCents;
 
   const code = await generateUniqueBookingCode(
@@ -144,6 +162,7 @@ async function createBooking(fd: FormData) {
         source: d.source,
         externalRef: d.externalRef,
         commissionCents: d.commissionCents,
+        channelId: channel?.id ?? null,
         extras: {
           create: priced.extras.map((e) => ({ extraId: e.extraId, quantity: e.quantity, priceCents: e.priceCents })),
         },
@@ -163,10 +182,21 @@ async function createBooking(fd: FormData) {
         priceCents: { from: null, to: priceCents },
         arrivalAt: { from: null, to: d.arrivalAt.toISOString() },
         departureAt: { from: null, to: d.departureAt.toISOString() },
+        ...(channel
+          ? {
+              channel: { from: null, to: channel.name },
+              externalRef: { from: null, to: d.externalRef },
+              commissionCents: { from: null, to: d.commissionCents },
+            }
+          : {}),
         ...Object.fromEntries(Object.entries(customerChanges).map(([k, c]) => [`customer.${k}`, c])),
       } as unknown as Prisma.InputJsonObject,
     },
   });
+
+  // Our own service e-mail (confirmation with QR, no marketing) for this channel's bookings, if switched on.
+  // Never throws; the brand's test mode decides whether it really goes out.
+  if (channel?.sendServiceEmail && booking.status === "confirmed") await sendBookingConfirmation(booking.id);
 
   const updated = Object.keys(customerChanges).length > 0 ? " · Kundendaten aktualisiert (gleiche E-Mail)" : "";
   back(`/admin/bookings/${booking.id}`, "saved", `Buchung ${booking.code} angelegt${updated}${phoneHint}`);
@@ -348,6 +378,8 @@ export async function applyPriceAction(fd: FormData) {
   const path = `/admin/bookings/${id}`;
   const booking = await loadBooking(id, me.id);
   if (booking.status === "cancelled") back(path, "error", "Stornierte Buchungen können nicht geändert werden");
+  // Portal bookings keep the portal's price (Phase 8): never re-priced with our price lists
+  if (booking.channelId) back(path, "error", "Portal-Buchung: der Preis des Portals wird nicht neu berechnet");
 
   const priced = await recomputeStoredBooking(booking);
   if (!priced.ok) back(path, "error", priced.error);

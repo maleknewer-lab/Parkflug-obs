@@ -50,6 +50,8 @@ export function BookingFields(props: {
   seatsEnabled: boolean;
   extras: { id: string; name: string; priceCents: number }[];
   v?: Record<string, string>;
+  /** New booking only: the brand's active channels (portal bookings entered by the office, Phase 8) */
+  channels?: { id: string; name: string; commissionPct: string; paidToPortal: boolean }[];
 }) {
   const v = props.v ?? {};
   let n = 0;
@@ -110,6 +112,24 @@ export function BookingFields(props: {
               />
             ))}
           </div>
+        </Step>
+      )}
+
+      {props.channels && props.channels.length > 0 && (
+        <Step n={next()} title="Portal-Buchung (nur bei Buchungen von einem Portal)">
+          <div style={grid}>
+            <Select
+              label="Kanal"
+              name="channelId"
+              value={v.channelId ?? ""}
+              options={[["", "— keine (eigener Verkauf) —"], ...props.channels.map((c) => [c.id, `${c.name} · ${c.commissionPct} % · ${c.paidToPortal ? "bezahlt an Portal" : "zahlt vor Ort"}`] as [string, string])]}
+            />
+            <Field label="Preis laut Portal (brutto €)" name="portalPrice" defaultValue={v.portalPrice} hint="wird so übernommen, nicht neu berechnet" />
+          </div>
+          <span className="ui-meta">
+            Mit Kanal: die Buchungsnummer des Portals unten bei „Externe Buchungsnr.“ ist Pflicht; Quelle, Status (bestätigt),
+            Zahlart (Partner) und „bezahlt“ setzt das System. Provision leer = Prozentsatz des Kanals. Gutscheine gelten nicht.
+          </span>
         </Step>
       )}
 

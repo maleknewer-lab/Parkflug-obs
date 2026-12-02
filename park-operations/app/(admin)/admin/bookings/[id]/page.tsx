@@ -63,6 +63,7 @@ export default async function BookingPage({
       customer: true,
       rate: true,
       coupon: true,
+      channel: { select: { name: true } },
       extras: { include: { extra: true } },
       handover: { select: { createdAt: true, emailedAt: true } },
       flights: { where: { leg: "return" } },
@@ -102,8 +103,9 @@ export default async function BookingPage({
   const persons = b.adults + b.kids;
   const seats = b.seatBaby + b.seatKind + b.seatBoost;
 
-  // Price check against today's price list (staff decide whether to apply it)
-  const calc = cancelled ? null : await recomputeStoredBooking(b);
+  // Price check against today's price list (staff decide whether to apply it). Channel (portal) bookings keep
+  // the portal's price: never re-priced with our lists (Phase 8).
+  const calc = cancelled || b.channelId ? null : await recomputeStoredBooking(b);
   const calcDiff = calc?.ok ? priceDifference(b.priceCents, calc.result.totalCents) : null;
 
   // Edit form data
@@ -195,6 +197,12 @@ export default async function BookingPage({
           {" · "}Quelle: {SOURCE[b.source]}{b.externalRef ? ` (${b.externalRef})` : ""}
           {b.coupon ? ` · Gutschein ${b.coupon.code}` : ""}
         </span>
+        {b.channel && (
+          <span className="ui-meta">
+            Kanal {b.channel.name}: Portalpreis brutto {formatEuro(b.priceCents)} € · Provision {formatEuro(b.commissionCents ?? 0)} € ·
+            netto {formatEuro(b.priceCents - (b.commissionCents ?? 0))} € (wird nicht mit unseren Preislisten neu berechnet)
+          </span>
+        )}
       </section>
 
       {isAdmin && (
@@ -256,7 +264,7 @@ export default async function BookingPage({
         </section>
       )}
 
-      {!cancelled && (
+      {!cancelled && !b.channelId && (
         <section className="card pad ui-stack" style={{ gap: 8 }}>
           <div className="ui-sec-t">Preisprüfung</div>
           {calc && !calc.ok && <div className="ui-banner">⚠ Prüfung nicht möglich: {calc.error}</div>}
