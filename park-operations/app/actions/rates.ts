@@ -3,12 +3,13 @@
 // Price administration (admin only). Every action re-checks the role on the server,
 // validates the input, writes an ActivityLog entry (old → new) and redirects back with a message.
 
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { diffFields } from "@/lib/booking";
 import { parseOptionalHttpsUrl } from "@/lib/booking/legal-links";
 import { parseOptionalEmail, parseSenderName, parseSmsSender } from "@/lib/brand/sender";
+import { parseHexColor, parseLogoUrl } from "@/lib/brand/look";
 import { checkBrandSwitches } from "@/lib/payments/methods";
 import { parseStatementDescriptor } from "@/lib/payments/rules";
 import { cleanTestRecipients, parseContactPhone } from "@/lib/notifications/rules";
@@ -140,6 +141,44 @@ export async function updateBrandLinksAction(fd: FormData) {
   await db.brand.update({ where: { id }, data: next });
   await log(me.id, "Brand", id, "update_links", changes);
   back(listFor(fd), "saved", `${brand.name}: Links gespeichert`);
+}
+
+// ───────── Brand: logo, icon & colour ─────────
+// Logo files live in /public/brands/<slug>/ (or on an https:// address); the brand only stores the addresses.
+// SVG for the booking pages, PNG for e-mails. Rules: lib/brand/look.ts.
+export async function updateBrandLookAction(fd: FormData) {
+  const me = await requireRole("admin");
+  const id = text(fd, "id");
+  const brand = await db.brand.findUnique({ where: { id } });
+  if (!brand) back(listFor(fd), "error", "Marke nicht gefunden");
+
+  const urls = {
+    logoUrl: parseLogoUrl(text(fd, "logoUrl")),
+    logoDarkUrl: parseLogoUrl(text(fd, "logoDarkUrl")),
+    iconUrl: parseLogoUrl(text(fd, "iconUrl")),
+    logoEmailUrl: parseLogoUrl(text(fd, "logoEmailUrl")),
+  };
+  const labels = { logoUrl: "Logo (helle Flächen)", logoDarkUrl: "Logo (dunkle Flächen)", iconUrl: "Icon", logoEmailUrl: "Logo für E-Mails" } as const;
+  const bad = (Object.keys(urls) as (keyof typeof urls)[]).find((k) => urls[k] === undefined);
+  if (bad) back(listFor(fd), "error", `${brand.name}: „${labels[bad]}“: Datei der App (/brands/<marke>/datei.svg) oder https://-Adresse`);
+  if (urls.logoEmailUrl && /\.svg$/i.test(urls.logoEmailUrl)) {
+    back(listFor(fd), "error", `${brand.name}: Logo für E-Mails muss PNG/JPG sein (E-Mail-Programme zeigen kein SVG)`);
+  }
+  const color = parseHexColor(text(fd, "brandColor"));
+  const ink = parseHexColor(text(fd, "brandInk"));
+  if (color === undefined || ink === undefined) back(listFor(fd), "error", `${brand.name}: Farbe als Hex-Code, z. B. #FF5F00`);
+
+  const next = {
+    logoUrl: urls.logoUrl as string | null,
+    logoDarkUrl: urls.logoDarkUrl as string | null,
+    iconUrl: urls.iconUrl as string | null,
+    logoEmailUrl: urls.logoEmailUrl as string | null,
+    colors: (color ? { brand: color, ...(ink ? { ink } : {}) } : null) as Prisma.InputJsonValue | null,
+  };
+  const changes = diffFields(brand as unknown as typeof next, next, Object.keys(next) as (keyof typeof next)[]);
+  await db.brand.update({ where: { id }, data: { ...next, colors: next.colors ?? Prisma.DbNull } });
+  await log(me.id, "Brand", id, "update_look", changes);
+  back(listFor(fd), "saved", `${brand.name}: Logo & Farbe gespeichert`);
 }
 
 // ───────── Brand: payment account & sender identity ─────────

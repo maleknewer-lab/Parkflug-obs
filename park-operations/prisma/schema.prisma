@@ -149,8 +149,11 @@ model Brand {
   slug          String  @unique // parkflug, dus-valet …
   name          String
   domain        String?
-  logoUrl       String?
-  colors        Json? // { brand, accent, … } for the public booking page
+  logoUrl       String? // logo for light backgrounds (SVG), "/brands/<slug>/…" or https:// — lib/brand/look.ts
+  logoDarkUrl   String? // logo for dark backgrounds (SVG)
+  iconUrl       String? // square icon / favicon of the booking pages
+  logoEmailUrl  String? // logo in e-mails (PNG: e-mail programs do not show SVG)
+  colors        Json? // { brand: "#RRGGBB", ink?: "#RRGGBB" } for the public booking pages
   emailSender   String?
   termsUrl      String? // AGB on the brand's WordPress site
   impressumUrl  String? // Impressum on the brand's WordPress site

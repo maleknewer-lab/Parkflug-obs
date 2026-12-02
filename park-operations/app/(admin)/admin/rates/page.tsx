@@ -8,11 +8,13 @@ import {
   updateBrandReviewAction,
   updateBrandWhatsappAction,
   updateBrandLinksAction,
+  updateBrandLookAction,
   updateBrandMessagingAction,
   updateBrandPaymentSenderAction,
   updateBrandSettingsAction,
 } from "@/app/actions/rates";
 import { appBaseUrl } from "@/lib/app-url";
+import { parseLogoUrl, readBrandColors } from "@/lib/brand/look";
 import { websiteFormSnippet } from "@/lib/booking/website-form";
 import { db } from "@/lib/db";
 import { liveAllowed, MESSAGE_MODE_LABEL, smtpStatus } from "@/lib/notifications/rules";
@@ -234,6 +236,41 @@ export default async function RatesPage({
             </div>
           </details>
         )}
+      </form>
+
+      {/* Logo & Farbe (Brand.logoUrl / logoDarkUrl / iconUrl / logoEmailUrl / colors, lib/brand/look.ts) */}
+      <form action={updateBrandLookAction} className="card pad ui-stack">
+        <input type="hidden" name="id" value={b.id} />
+        {hidden}
+        <div className="ui-sec-t">Logo &amp; Farbe</div>
+        <span className="ui-meta">
+          SVG für die Buchungsseiten, PNG für E-Mails. Dateien der App liegen unter <span className="ui-mono">/brands/{b.slug}/…</span>{" "}
+          (vom Entwickler hochgeladen), sonst eine https://-Adresse. Leer = Buchstabe + Name, neutrale Farben.
+        </span>
+        <div className="ui-kgrid">
+          <Field text label="Logo für helle Flächen (SVG)" name="logoUrl" defaultValue={b.logoUrl ?? ""} hint="z. B. …/logo-dunkel.svg" />
+          <Field text label="Logo für dunkle Flächen (SVG)" name="logoDarkUrl" defaultValue={b.logoDarkUrl ?? ""} hint="z. B. …/logo-weiss.svg" />
+          <Field text label="Icon / Favicon" name="iconUrl" defaultValue={b.iconUrl ?? ""} hint="z. B. …/icon.svg" />
+          <Field text label="Logo für E-Mails (PNG)" name="logoEmailUrl" defaultValue={b.logoEmailUrl ?? ""} hint="z. B. …/logo-dunkel.png" />
+          <Field text label="Markenfarbe (Hex)" name="brandColor" defaultValue={readBrandColors(b.colors)?.brand ?? ""} hint="Buttons, z. B. #FF5F00" />
+          <Field text label="Schrift auf Markenfarbe (Hex)" name="brandInk" defaultValue={readBrandColors(b.colors)?.ink ?? ""} hint="leer = automatisch" />
+        </div>
+        {(() => {
+          const prev = [
+            [parseLogoUrl(b.logoUrl ?? ""), "light"],
+            [parseLogoUrl(b.logoDarkUrl ?? ""), "dark"],
+            [parseLogoUrl(b.iconUrl ?? ""), "light"],
+          ].filter(([u]) => u) as [string, string][];
+          return prev.length > 0 ? (
+            <div className="ui-logo-prev">
+              {prev.map(([u, bg]) => (
+                // eslint-disable-next-line @next/next/no-img-element -- brand logo preview
+                <img key={u} src={u} alt="" className={bg === "dark" ? "on-dark" : "on-light"} />
+              ))}
+            </div>
+          ) : null;
+        })()}
+        <div><button className="btn" type="submit">Speichern</button></div>
       </form>
 
       {/* Zahlung & Absender */}

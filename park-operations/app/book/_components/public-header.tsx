@@ -4,7 +4,19 @@ import { ThemeToggle } from "./theme-toggle";
 // Topbar of the public pages: brand logo + name (same structure as the staff app).
 // Logged-in staff additionally get the ☰ menu with the pages they may open, so they can move between
 // the booking pages and the admin without typing addresses. Visitors see no staff elements.
-export function PublicHeader({ brandName, staff }: { brandName: string; staff: OptionalStaff | null }) {
+// With a brand logo (admin → Tarife & Preise → Logo & Farbe) the logo replaces the letter + name: the light-
+// background logo in light mode, the dark-background one in dark mode (CSS in public.css decides).
+export function PublicHeader({
+  brandName,
+  logoUrl,
+  logoDarkUrl,
+  staff,
+}: {
+  brandName: string;
+  logoUrl?: string | null;
+  logoDarkUrl?: string | null;
+  staff: OptionalStaff | null;
+}) {
   const groups = staff ? [...new Set(staff.nav.map((n) => n.group))] : [];
   return (
     <header className="pub-top">
@@ -27,10 +39,19 @@ export function PublicHeader({ brandName, staff }: { brandName: string; staff: O
           </nav>
         </details>
       )}
-      <div className="pub-logo">
-        <span className="m">{brandName.slice(0, 1).toUpperCase()}</span>
-        {brandName}
-      </div>
+      {logoUrl || logoDarkUrl ? (
+        <div className="pub-logo has-img">
+          {/* eslint-disable-next-line @next/next/no-img-element -- SVG logo from brand data, no optimisation needed */}
+          <img className="lg-light" src={(logoUrl ?? logoDarkUrl)!} alt={brandName} />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className="lg-dark" src={(logoDarkUrl ?? logoUrl)!} alt={brandName} />
+        </div>
+      ) : (
+        <div className="pub-logo">
+          <span className="m">{brandName.slice(0, 1).toUpperCase()}</span>
+          {brandName}
+        </div>
+      )}
       <span className="sp" />
       {staff && <span className="pub-pill">{staff.name} · {staff.roleLabel}</span>}
       <ThemeToggle />
