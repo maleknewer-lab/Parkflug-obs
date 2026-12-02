@@ -10,6 +10,7 @@ import { redirect } from "next/navigation";
 import { diffFields } from "@/lib/booking";
 import { allowedBrandIds, brandAllowed } from "@/lib/booking/auth";
 import { parseChannelForm } from "@/lib/channels";
+import { syncChannel } from "@/lib/channels/sync-server";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/session";
 
@@ -96,4 +97,14 @@ export async function deleteRateMapAction(fd: FormData) {
   await db.channelRateMap.delete({ where: { id: map.id } });
   await log(me.id, map.channel.id, "rate_map_remove", { [`map.${map.externalCode}`]: { from: map.rate.name, to: null } });
   back("saved", `${map.channel.name}: Zuordnung ${map.externalCode} entfernt`, fd);
+}
+
+// "Jetzt abrufen" (Phase 8.2): one pull of the channel now, same rules as the cron; the run is listed on the page.
+export async function syncChannelNowAction(fd: FormData) {
+  const channel = await db.channel.findUnique({ where: { id: text(fd, "id") }, select: { id: true, brandId: true, name: true } });
+  if (!channel) back("error", "Kanal nicht gefunden", fd);
+  await adminWithBrand(channel.brandId, fd);
+  const r = await syncChannel(channel.id, { trigger: "manual" });
+  if (!r.ran || !r.ok) back("error", `${channel.name}: ${r.error ?? "Abruf fehlgeschlagen"}${r.summary ? ` · ${r.summary}` : ""}`, fd);
+  back("saved", `${channel.name}: ${r.summary}`, fd);
 }
