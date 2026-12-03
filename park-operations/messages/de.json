@@ -701,7 +701,12 @@
     "history": "Verlauf",
     "noHistory": "Noch keine Einträge.",
     "whoWebsite": "Kunde (Website)",
-    "whoSystem": "System"
+    "whoSystem": "System",
+    "conflictTitle": "Portal-Meldung: Entscheidung des Büros nötig",
+    "conflictHint": "Das Portal hat etwas gemeldet, das der Import nicht selbst entscheidet. Buchung stornieren, behalten oder den Kunden anrufen – dann die Entscheidung hier festhalten (steht im Verlauf).",
+    "conflictDecision": "Entscheidung",
+    "conflictSave": "Entscheidung speichern",
+    "overCapacity": "Parkplatz überbelegt: an {days, plural, one {# Tag} other {# Tagen}} des Aufenthalts mehr Autos als Plätze (höchstens {peak} von {capacity})."
   },
   "adminBookingFields": {
     "stepCustomer": "Kunde",
@@ -1135,7 +1140,11 @@
     "status_confirmed": "bestätigt",
     "status_unconfirmed": "unbestätigt",
     "status_cancelled": "storniert",
-    "until": "bis {date}"
+    "until": "bis {date}",
+    "productsLoad": "Produkte vom Portal laden",
+    "productsNone": "Das Portal meldet keine Produkte für diesen Schlüssel.",
+    "productsFound": "{n, plural, one {# Produkt} other {# Produkte}} laut Portal:",
+    "productUnmapped": "noch keinem Tarif zugeordnet"
   },
   "adminDashboard": {
     "greeting": "{part, select, morning {Guten Morgen} evening {Guten Abend} other {Guten Tag}}, {name}",
@@ -1350,7 +1359,11 @@
     "confirmed": "Bestätigt",
     "cancelled": "Storniert",
     "yes": "ja",
-    "no": "nein"
+    "no": "nein",
+    "channel_conflict": "Portal-Meldung – Büro entscheidet",
+    "channel_conflict_resolved": "Entscheidung des Büros",
+    "channel_refund": "Vom Portal erstattet",
+    "capacity_warning": "Warnung: Parkplatz überbelegt"
   },
   "invite": {
     "title": "Passwort festlegen",

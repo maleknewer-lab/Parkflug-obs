@@ -33,12 +33,19 @@ export type IncomingBooking = {
   customerNote: string | null;
   /** When the portal last changed the booking (used for the "changed since" cursor) */
   changedAt: Date | null;
+  /**
+   * For a cancellation: was the customer refunded (= free cancellation, our invoice gets a Stornorechnung)?
+   * null = the portal does not say → treated as free (portals without a refund field).
+   */
+  refunded?: boolean | null;
 };
 
 /** What we have for that portal number already (null = new). */
 export type ExistingBooking = {
   id: string;
   status: "unconfirmed" | "confirmed" | "cancelled";
+  /** for a cancelled booking: free (refunded) or late (price stays due) */
+  cancelFree?: boolean | null;
   transferStatus: string;
   rateId: string;
   arrivalAt: Date;
@@ -73,8 +80,13 @@ export type SyncFields = {
 export type SyncPlan =
   | { action: "create"; fields: SyncFields }
   | { action: "update"; changes: Partial<Record<keyof SyncFields, { from: unknown; to: unknown }>>; fields: SyncFields }
-  | { action: "cancel" }
+  | { action: "cancel"; free: boolean }
+  /** cancelled earlier without refund, now the portal reports the refund → free after all (storno) */
+  | { action: "refund" }
   | { action: "skip"; reason: string }
+  /** the office must decide (car already here, cancelled here but active at the portal); the run goes on */
+  | { action: "conflict"; reason: string }
+  /** the booking cannot be taken over (invalid data, unknown product); it comes again on the next run */
   | { action: "error"; reason: string };
 
 const MAX_DAYS = 365;
@@ -91,7 +103,7 @@ export function validateIncoming(b: IncomingBooking): string | null {
     return "Provision ungültig";
   }
   if (!b.lastName.trim()) return "Name fehlt";
-  if (!b.plate.trim()) return "Kennzeichen fehlt";
+  // a missing plate does not stop the import (the office adds it; the driver app shows the booking without one)
   if (!Number.isInteger(b.adults) || b.adults < 1 || b.adults > 20 || !Number.isInteger(b.kids) || b.kids < 0 || b.kids > 20) {
     return "Personenzahl ungültig";
   }
@@ -114,13 +126,17 @@ export function planSync(
   if (invalid) return { action: "error", reason: invalid };
 
   if (incoming.status === "cancelled") {
+    const free = incoming.refunded !== false;
     if (!existing) return { action: "skip", reason: "storniert, bei uns nicht vorhanden" };
-    if (existing.status === "cancelled") return { action: "skip", reason: "bereits storniert" };
-    if (existing.transferStatus !== "expected") return { action: "error", reason: "Storno vom Portal, Fahrzeug ist schon da – bitte im Büro klären" };
-    return { action: "cancel" };
+    if (existing.status === "cancelled") {
+      if (free && existing.cancelFree === false) return { action: "refund" };
+      return { action: "skip", reason: "bereits storniert" };
+    }
+    if (existing.transferStatus !== "expected") return { action: "conflict", reason: "Storno vom Portal, Fahrzeug ist schon da – bitte im Büro klären" };
+    return { action: "cancel", free };
   }
 
-  if (existing?.status === "cancelled") return { action: "error", reason: "bei uns storniert, beim Portal aktiv – bitte im Büro klären" };
+  if (existing?.status === "cancelled") return { action: "conflict", reason: "bei uns storniert, beim Portal aktiv – bitte im Büro klären" };
 
   const targetRate = rateId ?? existing?.rateId ?? null;
   if (!targetRate) return { action: "error", reason: `Produktcode „${incoming.productCode ?? "—"}“ ist keinem Tarif zugeordnet (Kanäle → Produkte)` };
