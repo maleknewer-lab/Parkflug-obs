@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
 // Stripe Payment Element. Stripe.js is loaded from js.stripe.com (required by Stripe — card data never
@@ -15,13 +16,13 @@ declare global {
   }
 }
 
-function loadStripeJs(): Promise<void> {
+function loadStripeJs(failText: string): Promise<void> {
   return new Promise((resolve, reject) => {
     if (window.Stripe) return resolve();
     const existing = document.querySelector<HTMLScriptElement>('script[src="https://js.stripe.com/v3/"]');
     const s = existing ?? document.createElement("script");
     s.addEventListener("load", () => resolve());
-    s.addEventListener("error", () => reject(new Error("Stripe.js konnte nicht geladen werden")));
+    s.addEventListener("error", () => reject(new Error(failText)));
     if (!existing) {
       s.src = "https://js.stripe.com/v3/";
       s.async = true;
@@ -43,6 +44,8 @@ export function PaymentForm({
   code: string;
   amountLabel: string;
 }) {
+  const t = useTranslations("pay");
+  const failText = t("stripeLoadFailed");
   const mountRef = useRef<HTMLDivElement>(null);
   const stripeRef = useRef<StripeJs | null>(null);
   const elementsRef = useRef<StripeElements | null>(null);
@@ -52,7 +55,7 @@ export function PaymentForm({
 
   useEffect(() => {
     let cancelled = false;
-    loadStripeJs()
+    loadStripeJs(failText)
       .then(() => {
         if (cancelled || !window.Stripe || !mountRef.current) return;
         const stripe = window.Stripe(publishableKey);
@@ -67,7 +70,7 @@ export function PaymentForm({
     return () => {
       cancelled = true;
     };
-  }, [publishableKey, clientSecret]);
+  }, [publishableKey, clientSecret, failText]);
 
   async function pay(e: React.FormEvent) {
     e.preventDefault();
@@ -80,7 +83,7 @@ export function PaymentForm({
       confirmParams: { return_url: `${window.location.origin}/book/${brandSlug}/booked/${code}` },
     });
     // confirmPayment only returns when something went wrong (otherwise the browser is redirected)
-    if (err) setError(err.message ?? "Die Zahlung ist fehlgeschlagen. Bitte versuchen Sie es erneut.");
+    if (err) setError(err.message ?? t("failed"));
     setBusy(false);
   }
 
@@ -89,7 +92,7 @@ export function PaymentForm({
       <div ref={mountRef} />
       {error && <div className="pub-error" role="alert">⚠ {error}</div>}
       <button type="submit" className="pub-btn" disabled={!ready || busy}>
-        {busy ? "Zahlung läuft …" : `Jetzt ${amountLabel} bezahlen`}
+        {busy ? t("running") : t("payNow", { amount: amountLabel })}
       </button>
     </form>
   );

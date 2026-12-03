@@ -14,7 +14,7 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
       redirectTo: "/", // "/" sends each role to its own home page
     });
   } catch (e) {
-    if (e instanceof AuthError) return { error: "E-Mail oder Passwort ist falsch." };
+    if (e instanceof AuthError) return { error: "wrong" }; // translated in the login form
     throw e; // the redirect after a successful login is thrown too — must pass through
   }
   return {};

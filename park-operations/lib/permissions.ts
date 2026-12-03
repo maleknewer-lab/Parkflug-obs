@@ -33,6 +33,7 @@ const ROUTE_RULES: { prefix: string; roles: Role[]; exact?: boolean }[] = [
   { prefix: "/admin/rates", roles: ADMIN },
   { prefix: "/admin/companies", roles: ADMIN },
   { prefix: "/admin/channels", roles: ADMIN },
+  { prefix: "/admin/payment-accounts", roles: ADMIN },
   { prefix: "/admin/staff", roles: ADMIN },
   { prefix: "/driver", roles: ALL },
   { prefix: "/account", roles: ALL },
@@ -118,6 +119,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "tarife", label: "Tarife & Preise", href: "/admin/rates", group: "Verwaltung" },
   { key: "kanaele", label: "Kanäle", href: "/admin/channels", group: "Verwaltung" },
   { key: "firmen", label: "Firmen", href: "/admin/companies", group: "Verwaltung" },
+  { key: "zahlungskonten", label: "Zahlungskonten", href: "/admin/payment-accounts", group: "Verwaltung" },
   { key: "mitarbeiter", label: "Mitarbeiter & Rechte", href: "/admin/staff", group: "Verwaltung" },
   { key: "buchen", label: "Online buchen (Website)", href: "/book/parkflug", group: "Kunde", roles: OFFICE },
 ];

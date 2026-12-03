@@ -26,7 +26,7 @@ export type PublicQuoteView =
       rateName: string;
       days: number;
       persons: number;
-      lines: { label: string; quantity: number; totalCents: number }[];
+      lines: { kind: string; label: string; quantity: number; totalCents: number }[];
       discountCents: number;
       totalCents: number;
       /** the coupon code is valid and part of this price */
@@ -87,7 +87,7 @@ export async function quotePublicAction(input: { slug: string; fields: Record<st
       rateName: main.rateName,
       days: main.result.days,
       persons: main.result.persons,
-      lines: main.result.lines.map((l) => ({ label: l.label, quantity: l.quantity, totalCents: l.totalCents })),
+      lines: main.result.lines.map((l) => ({ kind: l.kind, label: l.label, quantity: l.quantity, totalCents: l.totalCents })),
       discountCents: main.result.discountCents,
       totalCents: main.result.totalCents,
       couponApplied: Boolean(code) && couponError === null && main.couponId !== null,

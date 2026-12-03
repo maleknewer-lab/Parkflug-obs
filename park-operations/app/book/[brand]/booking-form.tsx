@@ -3,7 +3,8 @@
 import { useActionState, useEffect, useRef, useState, type FormEvent } from "react";
 import { createPublicBookingAction, type CheckoutState } from "@/app/actions/public-booking";
 import { quotePublicAction, type PublicQuoteView } from "@/app/actions/public-quote";
-import { formatEuro } from "@/lib/rates/form";
+import { useLocale, useTranslations } from "next-intl";
+import { formatMoney } from "@/lib/i18n";
 import { defaultChoice, type MethodAvailability, type PaymentChoice } from "@/lib/payments/methods";
 
 // Public booking form: one page with six steps and a live summary — the layout of the approved prototype.
@@ -14,9 +15,8 @@ export type RateOpt = { id: string; name: string; service: "SHUTTLE" | "VALET"; 
 export type ExtraOpt = { id: string; name: string; priceCents: number };
 
 const TIMES = Array.from({ length: 96 }, (_, i) => `${String(Math.floor(i / 4)).padStart(2, "0")}:${String((i % 4) * 15).padStart(2, "0")}`);
-const SERVICE = { SHUTTLE: "Shuttle", VALET: "Valet" } as const;
-const LOT = { GARAGE: "Parkhaus", OUTDOOR: "Außenparkplatz" } as const;
-const QUICK = ["Kinderwagen", "Sperrgepäck", "Skiausrüstung", "Golftasche", "Rollstuhl", "Hund in Box"];
+// Quick chips for the customer note (keys in messages/*.json → booking.quick_*)
+const QUICK = ["stroller", "bulky", "ski", "golf", "wheelchair", "dog"] as const;
 
 const MAX_EXTRA = 9; // same limit as the server (lib/booking/quote.ts)
 // Browser hints only; the server checks the same rules (lib/booking/plate.ts, lib/booking/flight-number.ts)
@@ -59,6 +59,10 @@ export function BookingForm(props: {
   defaults: { arrDate: string; depDate: string; arrTime: string; depTime: string };
 }) {
   const { brandSlug, rates, extras, showSeats } = props;
+  const t = useTranslations("booking");
+  const locale = useLocale();
+  const money = (cents: number) => formatMoney(cents, locale);
+  const dayCount = (n: number) => t("days", { n });
   const [state, action, pending] = useActionState<CheckoutState, FormData>(createPublicBookingAction, {});
   const v = (name: string) => state.values?.[name] ?? "";
 
@@ -147,7 +151,10 @@ export function BookingForm(props: {
 
   const totals = quote?.rateTotals ?? {};
   const almostFull = new Set(quote?.almostFull ?? []);
-  const daysLabel = quote?.ok ? `${quote.days} ${quote.days === 1 ? "Tag" : "Tage"}` : "";
+  const daysLabel = quote?.ok ? dayCount(quote.days) : "";
+  // Price lines come from the server in German; other languages use the line kind (extras keep their name)
+  const lineLabel = (l: { kind: string; label: string }) =>
+    l.kind === "extra" || locale === "de" ? l.label : t(`line_${l.kind}` as "line_parking", { days: daysLabel });
   const cheapest = Object.values(totals).length ? Math.min(...Object.values(totals)) : null;
 
   return (
@@ -161,48 +168,48 @@ export function BookingForm(props: {
       <div className="pub-card pub-steps" style={{ gap: 22 }}>
         {/* 1 · Reise */}
         <section>
-          <div className="pub-step-h"><span>1</span>Reise</div>
+          <div className="pub-step-h"><span>1</span>{t("stepTrip")}</div>
           <div className="pub-g2">
-            <label className="pub-field">Ankunft am Parkplatz
+            <label className="pub-field">{t("arrival")}
               <input className="pub-inp" type="date" value={arrDate} onChange={(e) => setArrDate(e.target.value)} required />
             </label>
-            <label className="pub-field">Uhrzeit
+            <label className="pub-field">{t("time")}
               <select className="pub-inp pub-mono" value={arrTime} onChange={(e) => setArrTime(e.target.value)}>
                 {TIMES.map((t) => <option key={t}>{t}</option>)}
               </select>
             </label>
-            <label className="pub-field">Rückkehr (Landung)
+            <label className="pub-field">{t("return")}
               <input className="pub-inp" type="date" value={depDate} onChange={(e) => setDepDate(e.target.value)} required />
             </label>
-            <label className="pub-field">Landezeit
+            <label className="pub-field">{t("landingTime")}
               <select className="pub-inp pub-mono" value={depTime} onChange={(e) => setDepTime(e.target.value)}>
                 {TIMES.map((t) => <option key={t}>{t}</option>)}
               </select>
             </label>
-            <label className="pub-field">Flugnummer Hinflug
+            <label className="pub-field">{t("outboundFlight")}
               <input className="pub-inp pub-mono" name="outboundFlight" placeholder="EW9580" defaultValue={v("outboundFlight")} maxLength={12} autoCapitalize="characters" autoComplete="off" spellCheck={false} onInput={upper}
-                pattern={FLIGHT_PATTERN} title="z. B. EW9421 (Airline-Code + Nummer)" />
+                pattern={FLIGHT_PATTERN} title={t("flightTitle")} />
             </label>
-            <label className="pub-field">Flugnummer Rückflug
+            <label className="pub-field">{t("returnFlight")}
               <input className="pub-inp pub-mono" name="returnFlight" placeholder="EW9581" defaultValue={v("returnFlight")} maxLength={12} autoCapitalize="characters" autoComplete="off" spellCheck={false} onInput={upper}
-                pattern={FLIGHT_PATTERN} title="z. B. EW9421 (Airline-Code + Nummer)" />
-              <span className="pub-meta">Damit wir Verspätungen sehen und pünktlich abholen.</span>
+                pattern={FLIGHT_PATTERN} title={t("flightTitle")} />
+              <span className="pub-meta">{t("returnFlightHint")}</span>
             </label>
           </div>
           <div className={`pub-banner${quote && !quote.ok ? " warn" : ""}`} style={{ marginTop: 12 }} aria-live="polite">
             {loading && !quote
-              ? "Preis wird berechnet …"
+              ? t("calculating")
               : quote && !quote.ok
                 ? quote.error
                 : cheapest !== null && quote?.ok
-                  ? `${Object.keys(totals).length} Tarife frei · ab ${formatEuro(cheapest)} € für ${quote.days} ${quote.days === 1 ? "Tag" : "Tage"}`
-                  : "Bitte Reisedaten angeben"}
+                  ? t("ratesFrom", { count: Object.keys(totals).length, price: money(cheapest), days: daysLabel })
+                  : t("enterDates")}
           </div>
         </section>
 
         {/* 2 · Tarif */}
         <section>
-          <div className="pub-step-h"><span>2</span>Tarif</div>
+          <div className="pub-step-h"><span>2</span>{t("stepRate")}</div>
           <div className="pub-rates">
             {rates.map((r) => (
               <label key={r.id} className="pub-rate">
@@ -211,11 +218,11 @@ export function BookingForm(props: {
                 <span className="ic"><RateIcon service={r.service} /></span>
                 <span>
                   <b>{r.name}</b>
-                  <span className="sub">{SERVICE[r.service]} · {LOT[r.lotType]}</span>
-                  {almostFull.has(r.id) && <span className="pub-tag warn">Fast ausgebucht</span>}
+                  <span className="sub">{t(`service_${r.service}`)} · {t(`lot_${r.lotType}`)}</span>
+                  {almostFull.has(r.id) && <span className="pub-tag warn">{t("almostFull")}</span>}
                 </span>
                 <span className="pr">
-                  {totals[r.id] !== undefined ? `${formatEuro(totals[r.id])} €` : "–"}
+                  {totals[r.id] !== undefined ? money(totals[r.id]) : "–"}
                   {totals[r.id] !== undefined && daysLabel && <small>{daysLabel}</small>}
                 </span>
               </label>
@@ -225,58 +232,58 @@ export function BookingForm(props: {
 
         {/* 3 · Ihre Daten */}
         <section>
-          <div className="pub-step-h"><span>3</span>Ihre Daten</div>
+          <div className="pub-step-h"><span>3</span>{t("stepDetails")}</div>
           <div className="pub-g2">
-            <label className="pub-field">Vorname
+            <label className="pub-field">{t("firstName")}
               <input className="pub-inp" name="firstName" autoComplete="given-name" defaultValue={v("firstName")} required maxLength={60} />
             </label>
-            <label className="pub-field">Nachname
+            <label className="pub-field">{t("lastName")}
               <input className="pub-inp" name="lastName" autoComplete="family-name" defaultValue={v("lastName")} required maxLength={60} />
             </label>
-            <label className="pub-field">E-Mail
+            <label className="pub-field">{t("email")}
               <input className="pub-inp" name="email" type="email" autoComplete="email" defaultValue={v("email")} required maxLength={120} />
             </label>
-            <label className="pub-field">Mobilnummer
+            <label className="pub-field">{t("phone")}
               <input className="pub-inp pub-mono" name="phone" type="tel" autoComplete="tel" placeholder="+49 170 1234567" defaultValue={v("phone")} required maxLength={40} />
             </label>
-            <label className="pub-field">Kfz-Kennzeichen
-              <input className="pub-inp pub-mono" name="plate" placeholder={foreignPlate ? "z. B. AB-123-CD" : "D-XP 123"} defaultValue={v("plate")}
+            <label className="pub-field">{t("plate")}
+              <input className="pub-inp pub-mono" name="plate" placeholder={foreignPlate ? t("plateForeignPlaceholder") : "D-XP 123"} defaultValue={v("plate")}
                 required maxLength={15} autoCapitalize="characters" autoComplete="off" spellCheck={false} onInput={upper}
-                pattern={foreignPlate ? undefined : GERMAN_PLATE_PATTERN} title="Format: D-XP 123 (Ort, Buchstaben, Ziffern)" />
+                pattern={foreignPlate ? undefined : GERMAN_PLATE_PATTERN} title={t("plateTitle")} />
               <span className="pub-check-inline">
                 <input type="checkbox" name="foreignPlate" value="1" checked={foreignPlate} onChange={(e) => setForeignPlate(e.target.checked)} />
-                Ausländisches Kennzeichen
+                {t("foreignPlate")}
               </span>
             </label>
-            <label className="pub-field">Fahrzeug (optional)
-              <input className="pub-inp" name="vehicle" placeholder="Marke / Modell" defaultValue={v("vehicle")} maxLength={60} />
+            <label className="pub-field">{t("vehicle")}
+              <input className="pub-inp" name="vehicle" placeholder={t("vehiclePlaceholder")} defaultValue={v("vehicle")} maxLength={60} />
             </label>
           </div>
-          <div className="pub-field" style={{ marginTop: 12 }}>Personen &amp; Kindersitze</div>
+          <div className="pub-field" style={{ marginTop: 12 }}>{t("personsSeats")}</div>
           <div className="pub-g2" style={{ marginTop: 6 }}>
-            <label className="pub-field">Erwachsene
+            <label className="pub-field">{t("adults")}
               <select className="pub-inp" name="adults" value={adults} onChange={(e) => setAdults(e.target.value)}>
                 {range(1, 12).map((n) => <option key={n}>{n}</option>)}
               </select>
             </label>
-            <label className="pub-field">Kinder (bis 12 J.)
+            <label className="pub-field">{t("kids")}
               <select className="pub-inp" name="kids" value={kids} onChange={(e) => setKids(e.target.value)}>
                 {range(0, 12).map((n) => <option key={n}>{n}</option>)}
               </select>
             </label>
             {showSeats && (
               <>
-                <label className="pub-field">Babyschale (0–15 Mon.)
+                <label className="pub-field">{t("seatBaby")}
                   <select className="pub-inp" name="seatBaby" value={seatBaby} onChange={(e) => setSeatBaby(e.target.value)}>
                     {range(0, 4).map((n) => <option key={n}>{n}</option>)}
                   </select>
                 </label>
-                <label className="pub-field">Kindersitz (1–4 J.)
+                <label className="pub-field">{t("seatKind")}
                   <select className="pub-inp" name="seatKind" value={seatKind} onChange={(e) => setSeatKind(e.target.value)}>
                     {range(0, 4).map((n) => <option key={n}>{n}</option>)}
                   </select>
                 </label>
-                <label className="pub-field">Sitzerhöhung (4–12 J.)
+                <label className="pub-field">{t("seatBoost")}
                   <select className="pub-inp" name="seatBoost" value={seatBoost} onChange={(e) => setSeatBoost(e.target.value)}>
                     {range(0, 4).map((n) => <option key={n}>{n}</option>)}
                   </select>
@@ -286,26 +293,26 @@ export function BookingForm(props: {
           </div>
           <label className="pub-check" style={{ marginTop: 12 }}>
             <input type="checkbox" name="oversize" checked={oversize} onChange={(e) => setOversize(e.target.checked)} />
-            <span>Übergroßes Fahrzeug (z. B. Van, länger als 5 m)</span>
+            <span>{t("oversize")}</span>
           </label>
         </section>
 
         {/* 4 · Hinweis */}
         <section>
-          <div className="pub-step-h"><span>4</span>Was bringen Sie mit?</div>
-          <label className="pub-field">Hinweis für unser Team
+          <div className="pub-step-h"><span>4</span>{t("stepNote")}</div>
+          <label className="pub-field">{t("noteLabel")}
             <textarea ref={noteRef} className="pub-inp" name="customerNote" maxLength={1000} defaultValue={v("customerNote")}
-              placeholder="z. B. Kinderwagen, Golftasche, Rollstuhl, Hund in Box …" />
+              placeholder={t("notePlaceholder")} />
           </label>
           <div className="pub-quick" style={{ marginTop: 8 }}>
-            {QUICK.map((q) => <button type="button" key={q} onClick={() => addQuick(q)}>{q}</button>)}
+            {QUICK.map((q) => <button type="button" key={q} onClick={() => addQuick(t(`quick_${q}`))}>{t(`quick_${q}`)}</button>)}
           </div>
         </section>
 
         {/* 5 · Extras */}
         <section>
-          <div className="pub-step-h"><span>5</span>Extras</div>
-          {extras.length === 0 && <div className="pub-meta">Für diese Marke gibt es keine zusätzlichen Extras.</div>}
+          <div className="pub-step-h"><span>5</span>{t("stepExtras")}</div>
+          {extras.length === 0 && <div className="pub-meta">{t("noExtras")}</div>}
           {extras.length > 0 && (
             <div style={{ display: "grid", gap: 8 }}>
               {extras.map((e) => {
@@ -313,11 +320,11 @@ export function BookingForm(props: {
                 return (
                   <div key={e.id} className="pub-check pub-extra">
                     <input type="hidden" name={`extra_${e.id}`} value={n} />
-                    <span>{e.name}<small>{formatEuro(e.priceCents)} € je Stück</small></span>
-                    <span className="pub-stepper" role="group" aria-label={`Menge ${e.name}`}>
-                      <button type="button" onClick={() => stepExtra(e.id, -1)} disabled={n === 0} aria-label="weniger">−</button>
+                    <span>{e.name}<small>{t("perPiece", { price: money(e.priceCents) })}</small></span>
+                    <span className="pub-stepper" role="group" aria-label={t("quantityOf", { name: e.name })}>
+                      <button type="button" onClick={() => stepExtra(e.id, -1)} disabled={n === 0} aria-label={t("less")}>−</button>
                       <output aria-live="polite">{n}</output>
-                      <button type="button" onClick={() => stepExtra(e.id, 1)} disabled={n >= MAX_EXTRA} aria-label="mehr">+</button>
+                      <button type="button" onClick={() => stepExtra(e.id, 1)} disabled={n >= MAX_EXTRA} aria-label={t("more")}>+</button>
                     </span>
                   </div>
                 );
@@ -328,37 +335,37 @@ export function BookingForm(props: {
 
         {/* 6 · Zahlung */}
         <section>
-          <div className="pub-step-h"><span>6</span>Zahlung</div>
-          <div className="pub-meta" style={{ marginBottom: 8 }}>Bitte wählen Sie zuerst, wie Sie bezahlen möchten.</div>
+          <div className="pub-step-h"><span>6</span>{t("stepPayment")}</div>
+          <div className="pub-meta" style={{ marginBottom: 8 }}>{t("choosePayment")}</div>
           <div className="pub-pay">
             {props.methods.card && (
               <label>
                 <input type="radio" name="payment" value="CARD" checked={payment === "CARD"} onChange={() => setPayment("CARD")} />
-                <span>Karte<small>Visa, Mastercard, Amex, Apple Pay, Google Pay</small></span>
+                <span>{t("payCard")}<small>{t("payCardHint")}</small></span>
               </label>
             )}
             {props.methods.paypal && (
               <label>
                 <input type="radio" name="payment" value="PAYPAL" checked={payment === "PAYPAL"} onChange={() => setPayment("PAYPAL")} />
-                <span>PayPal<small>Zahlung über Ihr PayPal-Konto</small></span>
+                <span>{t("payPaypal")}<small>{t("payPaypalHint")}</small></span>
               </label>
             )}
             {props.methods.cash && (
               <label>
                 <input type="radio" name="payment" value="CASH" checked={payment === "CASH"} onChange={() => setPayment("CASH")} />
-                <span>Bar vor Ort<small>Sie zahlen bar bei der Fahrzeugübergabe</small></span>
+                <span>{t("payCash")}<small>{t("payCashHint")}</small></span>
               </label>
             )}
             {props.methods.ec && (
               <label>
                 <input type="radio" name="payment" value="EC" checked={payment === "EC"} onChange={() => setPayment("EC")} />
-                <span>Karte vor Ort<small>Sie zahlen mit Karte im Büro am Parkplatz</small></span>
+                <span>{t("payEc")}<small>{t("payEcHint")}</small></span>
               </label>
             )}
           </div>
           {online && (
             <div className="pub-meta" style={{ marginTop: 8 }}>
-              Nach „Weiter zur Zahlung“ geben Sie Ihre Zahlungsdaten sicher bei Stripe ein. Ihre Buchung wird nach erfolgreicher Zahlung bestätigt.
+              {t("onlineInfo")}
             </div>
           )}
           {props.onlineHint && <div className="pub-banner warn" style={{ marginTop: 10 }}>{props.onlineHint}</div>}
@@ -366,80 +373,81 @@ export function BookingForm(props: {
           {props.whatsapp && (
             <label className="pub-check" style={{ marginTop: 12 }}>
               <input type="checkbox" name="whatsappInfo" checked={wa} onChange={(e) => setWa(e.target.checked)} />
-              <span>Buchungsbestätigung, Erinnerung und Infos zur Abholung per WhatsApp an meine Telefonnummer senden.</span>
+              <span>{t("whatsappInfo")}</span>
             </label>
           )}
           <label className="pub-check" style={{ marginTop: 12 }}>
             <input type="checkbox" name="smsOptIn" checked={sms} onChange={(e) => setSms(e.target.checked)} />
-            <span>Ja, ich möchte Angebote und Rabatte per SMS/WhatsApp erhalten (jederzeit abbestellbar).</span>
+            <span>{t("smsOptIn")}</span>
           </label>
           <p className="pub-meta" style={{ margin: "6px 2px 0" }}>
-            Wir informieren Sie per E-Mail über ähnliche Angebote. Sie können dem jederzeit widersprechen, z. B. über den Link in jeder E-Mail.
+            {t("emailNotice")}
           </p>
           <label className="pub-check" style={{ marginTop: 12 }}>
             <input type="checkbox" name="termsAccepted" checked={terms} onChange={(e) => setTerms(e.target.checked)} required />
             <span>
-              Ich akzeptiere{" "}
-              {props.termsUrl ? <a href={props.termsUrl} target="_blank" rel="noopener noreferrer">AGB</a> : "AGB"} und{" "}
-              {props.privacyUrl ? <a href={props.privacyUrl} target="_blank" rel="noopener noreferrer">Datenschutz</a> : "Datenschutz"}.
+              {t.rich("termsAccept", {
+                terms: (c) => (props.termsUrl ? <a href={props.termsUrl} target="_blank" rel="noopener noreferrer">{c}</a> : c),
+                privacy: (c) => (props.privacyUrl ? <a href={props.privacyUrl} target="_blank" rel="noopener noreferrer">{c}</a> : c),
+              })}
             </span>
           </label>
 
           {state.error && <div className="pub-error" role="alert" style={{ marginTop: 12 }}>⚠ {state.error}</div>}
           <button type="submit" className="pub-btn go lg" disabled={pending} style={{ marginTop: 12 }}>
-            {pending ? "Bitte warten …" : online ? "Weiter zur Zahlung" : "Verbindlich buchen"}
+            {pending ? t("wait") : online ? t("toPayment") : t("bookNow")}
           </button>
         </section>
       </div>
 
       {/* Live summary */}
       <aside className="pub-card pub-sum-card" aria-live="polite">
-        <div className="pub-sec-t">Ihre Buchung</div>
+        <div className="pub-sec-t">{t("summary")}</div>
         {quote?.ok ? (
           <>
             {quote.lines.map((l, i) => (
               <div className="pub-srow" key={i}>
-                <span>{l.label}{l.quantity > 1 ? ` × ${l.quantity}` : ""}</span>
-                <span>{l.totalCents < 0 ? "−" : ""}{formatEuro(Math.abs(l.totalCents))} €</span>
+                <span>{lineLabel(l)}{l.quantity > 1 ? ` × ${l.quantity}` : ""}</span>
+                <span>{l.totalCents < 0 ? "−" : ""}{money(Math.abs(l.totalCents))}</span>
               </div>
             ))}
-            <div className="pub-srow muted"><span>{quote.rateName}</span><span>{quote.days} {quote.days === 1 ? "Tag" : "Tage"}</span></div>
-            <div className="pub-srow pub-stot"><span>{props.smallBusiness ? "Gesamt" : "Gesamt (inkl. MwSt.)"}</span><span>{formatEuro(quote.totalCents)} €</span></div>
+            <div className="pub-srow muted"><span>{quote.rateName}</span><span>{daysLabel}</span></div>
+            <div className="pub-srow pub-stot"><span>{props.smallBusiness ? t("total") : t("totalVat")}</span><span>{money(quote.totalCents)}</span></div>
           </>
         ) : (
-          <div className="pub-meta">{loading ? "Preis wird berechnet …" : "Der Preis erscheint, sobald die Reisedaten stimmen."}</div>
+          <div className="pub-meta">{loading ? t("calculating") : t("priceAppears")}</div>
         )}
         <div className="pub-field" style={{ marginTop: 4 }}>
-          <label htmlFor="coupon-input">Gutscheincode (optional)</label>
+          <label htmlFor="coupon-input">{t("coupon")}</label>
           {coupon && couponOk ? (
             <div className="pub-coupon-on">
               <span className="pub-mono">{coupon}</span>
-              <span>−{formatEuro(quote?.ok ? quote.discountCents : 0)} €</span>
-              <button type="button" className="pub-link" onClick={removeCoupon}>entfernen</button>
+              <span>−{money(quote?.ok ? quote.discountCents : 0)}</span>
+              <button type="button" className="pub-link" onClick={removeCoupon}>{t("couponRemove")}</button>
             </div>
           ) : (
             <div className="pub-coupon">
-              <input id="coupon-input" className="pub-inp pub-mono" autoComplete="off" placeholder="Rabattcode" value={couponInput}
+              <input id="coupon-input" className="pub-inp pub-mono" autoComplete="off" placeholder={t("couponPlaceholder")} value={couponInput}
                 onChange={(e) => setCouponInput(e.target.value)} maxLength={40} autoCapitalize="characters"
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applyCoupon(); } }} />
-              <button type="button" className="pub-btn" onClick={applyCoupon} disabled={!couponInput.trim()}>Einlösen</button>
+              <button type="button" className="pub-btn" onClick={applyCoupon} disabled={!couponInput.trim()}>{t("couponApply")}</button>
             </div>
           )}
-          {coupon && !couponOk && loading && <span className="pub-meta">Gutschein wird geprüft …</span>}
+          {coupon && !couponOk && loading && <span className="pub-meta">{t("couponChecking")}</span>}
           {couponMsg && couponMsg !== "ok" && <span className="pub-coupon-err" role="alert">{couponMsg}</span>}
-          {couponOk && <span className="pub-coupon-ok">Gutschein eingelöst – der Preis ist aktualisiert.</span>}
+          {couponOk && <span className="pub-coupon-ok">{t("couponOk")}</span>}
         </div>
-        <div className="pub-banner">Kostenlos stornieren bis {props.freeCancelHours} Std. vor Ankunft.</div>
+        <div className="pub-banner">{t("freeCancel", { hours: props.freeCancelHours })}</div>
       </aside>
 
       {/* Phone: total + book button always at the bottom of the screen */}
       <div className="pub-mbar" aria-live="polite">
         <div>
-          <span className="pub-meta">{quote?.ok ? `${quote.rateName} · ${daysLabel}` : "Gesamt"}</span>
-          <b className="pub-mono">{quote?.ok ? `${formatEuro(quote.totalCents)} €` : "–"}</b>
+          <span className="pub-meta">{quote?.ok ? `${quote.rateName} · ${daysLabel}` : t("total")}</span>
+          <b className="pub-mono">{quote?.ok ? money(quote.totalCents) : "–"}</b>
         </div>
         <button type="submit" className="pub-btn go" disabled={pending || !quote?.ok}>
-          {pending ? "Bitte warten …" : online ? "Zur Zahlung" : "Buchen"}
+          {pending ? t("wait") : online ? t("toPaymentShort") : t("bookShort")}
         </button>
       </div>
     </form>
