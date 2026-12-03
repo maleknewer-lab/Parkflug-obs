@@ -72,6 +72,15 @@ export function berlinLocalToDate(local: string): Date | null {
   return toBerlinLocalInput(date) === value ? date : null;
 }
 
+/** Last millisecond of the Berlin day "YYYY-MM-DD" (23 or 25 hours long on DST days); null for bad input. */
+export function berlinDayEnd(dayKey: string): Date | null {
+  const start = berlinLocalToDate(`${dayKey}T00:00`);
+  if (!start) return null;
+  // noon + 24 h always lands on the next calendar day, also across DST changes
+  const next = berlinLocalToDate(`${berlinDateKey(new Date(start.getTime() + 36 * 3_600_000))}T00:00`);
+  return next ? new Date(next.getTime() - 1) : null;
+}
+
 const displayFormat = new Intl.DateTimeFormat("de-DE", {
   timeZone: "Europe/Berlin",
   day: "2-digit",

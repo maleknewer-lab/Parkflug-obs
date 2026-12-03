@@ -1,6 +1,8 @@
 // Server-side price calculation for a booking: loads rate, price table, extras and coupon from the DB
 // and calls the pure calculatePrice(). Never trusts prices coming from the browser.
 import type { Prisma } from "@prisma/client";
+import { stayDayKeys } from "./stay-days";
+import { LOT_FULL_MESSAGE, lotHasRoom } from "./availability";
 import { db } from "@/lib/db";
 import {
   berlinDateKey,
@@ -114,7 +116,7 @@ export async function computeBookingPrice(args: {
     if (c.brandId && c.brandId !== rate.brandId) return err("Gutschein gilt nicht für diese Marke");
     if (c.maxUses !== null && c.id !== args.existingCouponId) {
       const used = await db.booking.count({ where: { couponId: c.id, status: { not: "cancelled" } } });
-      if (used >= c.maxUses) return err("Gutschein wurde bereits so oft eingelöst wie erlaubt");
+      if (used >= c.maxUses) return err(COUPON_USED_UP);
     }
     coupon = {
       kind: c.kind,
@@ -152,18 +154,9 @@ export async function computeBookingPrice(args: {
   }
 }
 
-/** Berlin day keys from arrival to departure (both included). */
-export function stayDayKeys(arrival: Date, departure: Date): string[] {
-  const from = berlinDateKey(arrival);
-  const to = berlinDateKey(departure);
-  const keys: string[] = [];
-  for (let t = Date.parse(`${from}T00:00:00Z`); keys.length < 400; t += 86_400_000) {
-    const k = new Date(t).toISOString().slice(0, 10);
-    if (k > to) break;
-    keys.push(k);
-  }
-  return keys;
-}
+export { stayDayKeys };
+
+export const COUPON_USED_UP = "Gutschein wurde bereits so oft eingelöst wie erlaubt";
 
 /** Highest occupancy (%) of a lot on the stay days; cancelled bookings never count. 0 without capacity. */
 export async function lotPeakOccupancy(locationId: string, arrival: Date, departure: Date): Promise<number> {
@@ -172,11 +165,16 @@ export async function lotPeakOccupancy(locationId: string, arrival: Date, depart
 }
 
 /** Cars (non-cancelled bookings) of a lot on each stay day + the lot's capacity (0 = not set). */
-export async function lotDayCounts(locationId: string, arrival: Date, departure: Date): Promise<{ capacity: number; counts: number[] }> {
-  const location = await db.location.findUnique({ where: { id: locationId }, select: { capacity: true } });
+export async function lotDayCounts(
+  locationId: string,
+  arrival: Date,
+  departure: Date,
+  client: Prisma.TransactionClient = db,
+): Promise<{ capacity: number; counts: number[] }> {
+  const location = await client.location.findUnique({ where: { id: locationId }, select: { capacity: true } });
   if (!location || location.capacity <= 0) return { capacity: 0, counts: [] };
   const keys = stayDayKeys(arrival, departure);
-  const rows = await db.booking.findMany({
+  const rows = await client.booking.findMany({
     where: {
       rate: { locationId },
       status: { not: "cancelled" },
@@ -188,6 +186,36 @@ export async function lotDayCounts(locationId: string, arrival: Date, departure:
   const counts = keys.map((k) => rows.filter((b) => berlinDateKey(b.arrivalAt) <= k && berlinDateKey(b.departureAt) >= k).length);
   return { capacity: location.capacity, counts };
 }
+
+/**
+ * Test plan S6/S7: the lot-full and coupon-limit checks run before the booking is saved, so two visitors
+ * booking the last space (or the last coupon use) at the same moment could both pass. Inside the booking
+ * transaction this takes a transaction-scoped lock per lot and per limited coupon (always lot first, so two
+ * bookings never wait for each other crosswise) and checks both again with the committed data. Returns a
+ * German error or null. `checkLot` is false for staff bookings (staff may overbook, Fawaz 2026-12-01).
+ */
+export async function lockAndRecheckLimits(
+  tx: Prisma.TransactionClient,
+  args: { locationId: string; arrivalAt: Date; departureAt: Date; couponId: string | null; checkLot: boolean },
+): Promise<string | null> {
+  if (args.checkLot) {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"lot:" + args.locationId}))`;
+    const lot = await lotDayCounts(args.locationId, args.arrivalAt, args.departureAt, tx);
+    if (!lotHasRoom(lot.counts, lot.capacity)) return LOT_FULL_MESSAGE;
+  }
+  if (args.couponId) {
+    const c = await tx.coupon.findUnique({ where: { id: args.couponId }, select: { maxUses: true } });
+    if (c?.maxUses != null) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"coupon:" + args.couponId}))`;
+      const used = await tx.booking.count({ where: { couponId: args.couponId, status: { not: "cancelled" } } });
+      if (used >= c.maxUses) return COUPON_USED_UP;
+    }
+  }
+  return null;
+}
+
+/** Thrown inside a booking transaction when a re-checked limit refuses it (rolls the transaction back). */
+export class LimitRefused extends Error {}
 
 /** Surcharge stored with a booking (0 for older bookings). */
 export function storedSurchargePct(priceBreakdown: unknown): number {

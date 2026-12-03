@@ -14,7 +14,7 @@ import {
   generateUniqueBookingCode,
 } from "@/lib/booking";
 import { parseBookingForm } from "@/lib/booking/form";
-import { breakdownJson, computeBookingPrice, recomputeStoredBooking, storedOccupancy, storedSurchargePct } from "@/lib/booking/server";
+import { breakdownJson, computeBookingPrice, LimitRefused, lockAndRecheckLimits, recomputeStoredBooking, storedOccupancy, storedSurchargePct } from "@/lib/booking/server";
 import { manualPriceOf } from "@/lib/booking/values";
 import { db } from "@/lib/db";
 import { syncBookingInvoice } from "@/lib/invoices/server";
@@ -40,7 +40,7 @@ async function keepForm(run: () => Promise<void>): Promise<BookingFormState> {
     await run();
     return {};
   } catch (e) {
-    if (e instanceof FormError) return { error: e.message, at: Date.now() };
+    if (e instanceof FormError || e instanceof LimitRefused) return { error: e.message, at: Date.now() };
     throw e; // redirect() and real errors
   }
 }
@@ -65,7 +65,7 @@ async function createBooking(fd: FormData) {
 
   const rate = await db.rate.findUnique({
     where: { id: rateId },
-    select: { id: true, brandId: true, brand: { select: { extras: { select: { id: true } } } } },
+    select: { id: true, brandId: true, locationId: true, brand: { select: { extras: { select: { id: true } } } } },
   });
   if (!rate) fail("Tarif nicht gefunden");
   if (!brandAllowed(await allowedBrandIds(me.id), rate.brandId)) {
@@ -106,6 +106,16 @@ async function createBooking(fd: FormData) {
   let customerChanges: Record<string, { from: unknown; to: unknown }> = {};
   let phoneHint = "";
   const booking = await db.$transaction(async (tx) => {
+    // Last coupon use: checked again under a lock (S7). Staff may overbook the lot (Fawaz 2026-12-01).
+    const refused = await lockAndRecheckLimits(tx, {
+      locationId: rate.locationId,
+      arrivalAt: d.arrivalAt,
+      departureAt: d.departureAt,
+      couponId: priced.couponId,
+      checkLot: false,
+    });
+    if (refused) throw new LimitRefused(refused);
+
     // Same e-mail (case-insensitive) = same customer
     let customer = await tx.customer.findFirst({ where: { email: { equals: d.email, mode: "insensitive" } } });
     if (!customer) {

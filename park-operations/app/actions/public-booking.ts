@@ -13,7 +13,7 @@ import { contactSnapshot } from "@/lib/booking/contact";
 import { readConsent, shouldStoreSmsOptIn, TERMS_VERSION } from "@/lib/booking/consent";
 import { parsePublicBookingForm } from "@/lib/booking/public-form";
 import { loadPublicBrand, quoteForBrand } from "@/lib/booking/public-quote";
-import { breakdownJson } from "@/lib/booking/server";
+import { breakdownJson, LimitRefused, lockAndRecheckLimits } from "@/lib/booking/server";
 import { db } from "@/lib/db";
 import { keysFor } from "@/lib/payments/account";
 import { isOnlineChoice, methodsFor, parsePaymentChoice, stripeTypesFor } from "@/lib/payments/methods";
@@ -119,7 +119,18 @@ async function createPublicBookingInner(fd: FormData): Promise<CheckoutState> {
 
   let target: string | null = null;
   try {
+    const locationId = brand.rates.find((r) => r.id === quote.data.rateId)!.locationId;
     const booking = await db.$transaction(async (tx) => {
+      // Last space / last coupon use: checked again under a lock, so two visitors cannot both get it (S6/S7)
+      const refused = await lockAndRecheckLimits(tx, {
+        locationId,
+        arrivalAt: d.arrivalAt,
+        departureAt: d.departureAt,
+        couponId: quote.couponId,
+        checkLot: true,
+      });
+      if (refused) throw new LimitRefused(refused);
+
       // Same e-mail (case-insensitive) = same customer. A visitor never overwrites an existing
       // customer's data; an empty phone number may be filled in.
       let customer = await tx.customer.findFirst({ where: { email: { equals: d.email, mode: "insensitive" } } });
@@ -227,6 +238,9 @@ async function createPublicBookingInner(fd: FormData): Promise<CheckoutState> {
       const again = await db.booking.findUnique({ where: { checkoutKey }, select: { code: true, status: true, paymentMethod: true } });
       if (!again) return fail("Bitte versuchen Sie es noch einmal.");
       target = nextPath(brand.slug, again.code, again.paymentMethod === "ONLINE", again.status);
+    } else if (e instanceof LimitRefused) {
+      if (intent && secretKey) await cancelPaymentIntent(secretKey, intent.id).catch(() => undefined);
+      return fail(e.message);
     } else {
       // The booking could not be saved: release the payment intent (best effort) and report the error
       if (intent && secretKey) await cancelPaymentIntent(secretKey, intent.id).catch(() => undefined);
