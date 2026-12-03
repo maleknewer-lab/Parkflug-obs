@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useActionState } from "react";
 import { cancelByCustomerAction, type ManageState } from "@/app/actions/manage-booking";
+import { ServerText } from "@/components/server-text";
 
 export function CancelForm({ slug, code, refundText }: { slug: string; code: string; refundText: string }) {
   const [state, action, pending] = useActionState<ManageState, FormData>(cancelByCustomerAction, {});
@@ -11,7 +12,7 @@ export function CancelForm({ slug, code, refundText }: { slug: string; code: str
     <form action={action} className="pub-card">
       <h2>{t("cancelTitle")}</h2>
       <p className="pub-note">{refundText}</p>
-      {state.error && <div className="pub-error" role="alert">⚠ {state.error}</div>}
+      {state.error && <div className="pub-error" role="alert">⚠ <ServerText text={state.error} /></div>}
       <input type="hidden" name="brandSlug" value={slug} />
       <input type="hidden" name="code" value={code} />
       <label className="pub-field">

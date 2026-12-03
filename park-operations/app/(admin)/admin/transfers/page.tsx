@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { allowedBrandIds } from "@/lib/booking/auth";
 import { berlinDateKey } from "@/lib/pricing/dates";
 import { requirePath } from "@/lib/session";
@@ -29,6 +29,7 @@ export const dynamic = "force-dynamic";
 export default async function TransfersPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const me = await requirePath("/admin/transfers");
   const [t, tt, ta] = await Promise.all([getTranslations("adminTransfers"), getTranslations("transfers"), getTranslations("admin")]);
+  const locale = await getLocale();
   const svcLabel = (s: ServiceFilter) => (s === "alle" ? t("allServices") : ta(`service_${s}`));
   const lotLabel = (l: LotFilter) => (l === "alle" ? t("allLots") : ta(`lot_${l}`));
   const sp = await searchParams;
@@ -76,7 +77,7 @@ export default async function TransfersPage({ searchParams }: { searchParams: Pr
       <div className="ph">
         <div>
           <h1>{t("title")}</h1>
-          <p>{dayLabel(range.start)}</p>
+          <p>{dayLabel(range.start, locale)}</p>
         </div>
         <div className="ph-tools">
           <Link aria-label={t("prevDay")} className="iconbtn" href={href({ day: shiftDay(day, -1) })}>‹</Link>

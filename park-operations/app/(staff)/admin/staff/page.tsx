@@ -1,13 +1,13 @@
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { setActiveAction, setRoleAction } from "@/app/actions/staff";
 import { attendanceSummary, dayCell, hoursByUser, type ShiftRow } from "@/lib/attendance";
 import { db } from "@/lib/db";
 import { canAccess, NAV_ITEMS, ROLES } from "@/lib/permissions";
 import { berlinDateKey } from "@/lib/pricing/dates";
-import { formatEuro } from "@/lib/rates/form";
 import { requireRole } from "@/lib/session";
 import { berlinDayRange, shiftDay } from "@/lib/transfers/day";
 import { CreateStaffForm, PasswordLinkForm, ResetPasswordForm } from "./forms";
+import { formatMoney, intlLocale } from "@/lib/i18n";
 
 // Mitarbeiter & Rechte (admin only), as in docs/ui-html/mitarbeiter.html: who is on duty, who worked
 // today, who did not come, hours; per employee role, today's shift, check-ins/outs, cash today, hours
@@ -17,10 +17,11 @@ import { CreateStaffForm, PasswordLinkForm, ResetPasswordForm } from "./forms";
 export const dynamic = "force-dynamic";
 
 const time = (d: Date) => new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit" }).format(d);
-const dayHead = (d: Date) => new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", weekday: "short", day: "2-digit", month: "2-digit" }).format(d);
-const hours = (h: number) => h.toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const dayHead = (d: Date, locale: string) => new Intl.DateTimeFormat(intlLocale(locale), { timeZone: "Europe/Berlin", weekday: "short", day: "2-digit", month: "2-digit" }).format(d);
+const hours = (h: number, locale: string) => h.toLocaleString(intlLocale(locale), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 export default async function StaffPage() {
+  const locale = await getLocale();
   const me = await requireRole("admin");
   const [t, tr] = await Promise.all([getTranslations("adminStaff"), getTranslations()]);
   const roleName = (r: string) => tr(`roles.${r}`);
@@ -56,7 +57,7 @@ export default async function StaffPage() {
         <div className="card kpi hero"><span className="l">{t("onDuty")}</span><span className="v num">{sum.onDuty.length}</span><span className="s">{list(sum.onDuty)}</span></div>
         <div className="card kpi"><span className="l">{t("workedToday")}</span><span className="v num">{sum.workedToday.length}</span><span className="s">{list(sum.workedToday)}</span></div>
         <div className="card kpi"><span className="l">{t("absentToday")}</span><span className={`v num${sum.absentToday.length ? " v-red" : ""}`}>{sum.absentToday.length}</span><span className="s">{list(sum.absentToday)}</span></div>
-        <div className="card kpi"><span className="l">{t("hours7")}</span><span className="v num">{hours(sum.weekHours)}</span><span className="s">{t("allStaff")}</span></div>
+        <div className="card kpi"><span className="l">{t("hours7")}</span><span className="v num">{hours(sum.weekHours, locale)}</span><span className="s">{t("allStaff")}</span></div>
       </div>
 
       <details className="card pad">
@@ -104,8 +105,8 @@ export default async function StaffPage() {
                       : <span className="muted">–</span>}
                   </td>
                   <td className="num">{count(u.id, "check_in")} / {count(u.id, "check_out")}</td>
-                  <td className="num r">{formatEuro(cashOf(u.id))} €</td>
-                  <td className="num r">{hours(weekHours.get(u.id) ?? 0)}</td>
+                  <td className="num r">{formatMoney(cashOf(u.id), locale)}</td>
+                  <td className="num r">{hours(weekHours.get(u.id) ?? 0, locale)}</td>
                   <td>
                     <details>
                       <summary className="btn soft sm">{t("colAccess")}</summary>
@@ -132,7 +133,7 @@ export default async function StaffPage() {
       <div className="card scroll">
         <div className="pad head"><div className="sec-t flush">{t("attendanceTitle")}</div></div>
         <table className="tbl">
-          <thead><tr><th>{t("colStaff")}</th>{days.map((d) => <th key={d.start.toISOString()}>{dayHead(d.start)}</th>)}</tr></thead>
+          <thead><tr><th>{t("colStaff")}</th>{days.map((d) => <th key={d.start.toISOString()}>{dayHead(d.start, locale)}</th>)}</tr></thead>
           <tbody>
             {users.filter((u) => u.active).map((u) => (
               <tr key={u.id}>
@@ -142,7 +143,7 @@ export default async function StaffPage() {
                   return (
                     <td key={d.start.toISOString()}>
                       {c ? (
-                        <div className="att"><span className="mono">{time(c.first)}–{c.last ? time(c.last) : t("now")}</span><span className="meta">{t("hoursShort", { h: hours(c.hours) })}</span></div>
+                        <div className="att"><span className="mono">{time(c.first)}–{c.last ? time(c.last) : t("now")}</span><span className="meta">{t("hoursShort", { h: hours(c.hours, locale) })}</span></div>
                       ) : <span className="muted">–</span>}
                     </td>
                   );

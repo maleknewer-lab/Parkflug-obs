@@ -3,7 +3,7 @@ import { requirePath } from "@/lib/session";
 import { db } from "@/lib/db";
 import { logoutAction } from "@/app/actions/auth";
 import { setLocaleAction } from "@/app/actions/locale";
-import { formatDateTime, LOCALE_LABEL, LOCALES } from "@/lib/i18n";
+import { LOCALES, LOCALE_LABEL, formatDateTime } from "@/lib/i18n";
 
 export async function generateMetadata() {
   const t = await getTranslations("account");

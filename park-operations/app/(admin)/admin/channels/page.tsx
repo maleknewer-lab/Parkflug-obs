@@ -1,17 +1,17 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { addRateMapAction, createChannelAction, deleteRateMapAction, syncChannelNowAction, updateChannelAction } from "@/app/actions/channels";
 import { adapterFor, syncBlocker } from "@/lib/channels/adapters";
 import { runSummary } from "@/lib/channels/sync";
-import { formatBerlin } from "@/lib/pricing/dates";
 import { allowedBrandIds } from "@/lib/booking/auth";
 import { CHANNEL_KINDS, formatPercentBp, INTAKES } from "@/lib/channels";
 import { db } from "@/lib/db";
 import { currentMonth, monthRange } from "@/lib/invoices/list";
-import { formatEuro } from "@/lib/rates/form";
 import { requireRole } from "@/lib/session";
 import { Check, Field, Message } from "../rates/ui";
+import { ServerText } from "@/components/server-text";
+import { formatAmount, formatDateTime } from "@/lib/i18n";
 
 // Kanäle (Phase 8.1, admin only): every portal / X-Park a brand is registered on. Commission %, who the
 // customer pays, how bookings arrive, our own service e-mail, product code → rate, monthly statement.
@@ -63,6 +63,7 @@ function ChannelFields({ c }: { c?: ChannelRow }) {
 }
 
 export default async function ChannelsPage({ searchParams }: { searchParams: Promise<{ brand?: string; saved?: string; error?: string }> }) {
+  const locale = await getLocale();
   const me = await requireRole("admin");
   const [t, ta, tr] = await Promise.all([getTranslations("adminChannels"), getTranslations("admin"), getTranslations()]);
   const sp = await searchParams;
@@ -136,7 +137,7 @@ export default async function ChannelsPage({ searchParams }: { searchParams: Pro
             </div>
             <span className="ui-meta">
               {t.has(`intake_${c.intake}`) ? t(`intake_${c.intake}`) : c.intake} ·{" "}
-              {t("monthStats", { n: s?._count._all ?? 0, gross: formatEuro(gross), commission: formatEuro(commission), net: formatEuro(gross - commission) })} ·{" "}
+              {t("monthStats", { n: s?._count._all ?? 0, gross: formatAmount(gross, locale), commission: formatAmount(commission, locale), net: formatAmount(gross - commission, locale) })} ·{" "}
               <Link href={`/admin/channels/${c.id}`}>{t("statementLink")}</Link>
             </span>
 
@@ -147,22 +148,22 @@ export default async function ChannelsPage({ searchParams }: { searchParams: Pro
                   <summary>
                     {t("autoPull")}{" "}
                     {blocker ? <span className="ui-chip warn">{t("notReady")}</span>
-                      : c.lastSyncAt ? <span className={`ui-chip ${c.lastSyncOk ? "ok" : "warn"}`}>{c.lastSyncOk ? t("ok") : t("error")} · {formatBerlin(c.lastSyncAt)}</span>
+                      : c.lastSyncAt ? <span className={`ui-chip ${c.lastSyncOk ? "ok" : "warn"}`}>{c.lastSyncOk ? t("ok") : t("error")} · {formatDateTime(c.lastSyncAt, locale)}</span>
                       : <span className="ui-chip info">{t("ready")}</span>}
                   </summary>
                   <div className="ui-stack" style={{ paddingTop: 10 }}>
                     {blocker && <div className="ui-banner">⚠ {blocker}</div>}
                     {c.lastSyncError && <span className="ui-meta">{t("lastError", { error: c.lastSyncError })}</span>}
-                    <span className="ui-meta">{t("pullInfo")}{c.syncCursor ? ` ${t("cursor", { date: formatBerlin(new Date(c.syncCursor)) })}` : ""}</span>
+                    <span className="ui-meta">{t("pullInfo")}{c.syncCursor ? ` ${t("cursor", { date: formatDateTime(new Date(c.syncCursor), locale) })}` : ""}</span>
                     {c.syncRuns.map((r) => {
                       const det = (Array.isArray(r.details) ? r.details : []) as { ref: string | null; action: string; reason?: string }[];
                       const problems = det.filter((d) => d.action === "error");
                       return (
                         <div key={r.id} className="ui-kv">
                           <span>
-                            {formatBerlin(r.startedAt)} · {r.trigger === "manual" ? t("triggerManual") : t("triggerAuto")}
+                            {formatDateTime(r.startedAt, locale)} · {r.trigger === "manual" ? t("triggerManual") : t("triggerAuto")}
                             <div className="ui-meta">{r.error && r.fetched === 0 ? r.error : runSummary(r)}</div>
-                            {problems.map((d, i) => <div key={i} className="ui-meta">⚠ {d.ref ?? "?"}: {d.reason}</div>)}
+                            {problems.map((d, i) => <div key={i} className="ui-meta">⚠ {d.ref ?? "?"}: <ServerText text={d.reason} /></div>)}
                           </span>
                           <span className={`ui-chip ${r.ok ? "ok" : "warn"}`} style={{ alignSelf: "flex-start" }}>{r.ok ? t("ok") : t("error")}</span>
                         </div>

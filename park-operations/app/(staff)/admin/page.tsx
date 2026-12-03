@@ -1,17 +1,17 @@
 import Link from "next/link";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { greeting } from "@/lib/attendance";
 import { allowedBrandIds } from "@/lib/booking/auth";
 import { db } from "@/lib/db";
 import { canSeeRevenue } from "@/lib/permissions";
 import { berlinDateKey } from "@/lib/pricing/dates";
-import { formatEuro } from "@/lib/rates/form";
 import { requirePath } from "@/lib/session";
 import { berlinDayRange, type TransferRow } from "@/lib/transfers";
 import { loadTransferDay, type TransferBooking } from "@/lib/transfers/server";
 import { openOf, TransferRowView } from "@/components/transfers";
 import { RevenueChart } from "@/components/revenue-chart";
 import { loadRevenueSeries } from "@/lib/reports/server";
+import { formatMoney, intlLocale } from "@/lib/i18n";
 
 // Übersicht (admin + Büro), as in docs/ui-html/uebersicht.html: today's key figures, "Als Nächstes"
 // (open cars, late ones first) and "Hinweise heute". Revenue only for the admin (canSeeRevenue).
@@ -26,6 +26,7 @@ const persons = (rows: TransferRow<TransferBooking>[]) => rows.reduce((s, r) => 
 const GREETING_KEY: Record<string, string> = { "Guten Morgen": "morning", "Guten Tag": "day", "Guten Abend": "evening" };
 
 export default async function AdminHome() {
+  const locale = await getLocale();
   const me = await requirePath("/admin");
   const [t, tt] = await Promise.all([getTranslations("adminDashboard"), getTranslations("transfers")]);
   const now = new Date();
@@ -54,14 +55,14 @@ export default async function AdminHome() {
       <div className="ph">
         <div>
           <h1>{t("greeting", { part: GREETING_KEY[greeting(now)] ?? "day", name: me.name.split(" ")[0] })}</h1>
-          <p>{new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", weekday: "long", day: "numeric", month: "long" }).format(now)} · {t("airport")}</p>
+          <p>{new Intl.DateTimeFormat(intlLocale(locale), { timeZone: "Europe/Berlin", weekday: "long", day: "numeric", month: "long" }).format(now)} · {t("airport")}</p>
         </div>
         <Link className="btn" href="/admin/transfers">{t("toTransfers")}</Link>
       </div>
 
       <div className="kpis">
         {canSeeRevenue(me.role) && (
-          <div className="card kpi hero"><span className="l">{t("revenueToday")}</span><span className="v num">{formatEuro(revenue)} €</span><span className="s">{t("bookings", { n: arrivals.length })}</span></div>
+          <div className="card kpi hero"><span className="l">{t("revenueToday")}</span><span className="v num">{formatMoney(revenue, locale)}</span><span className="s">{t("bookings", { n: arrivals.length })}</span></div>
         )}
         <div className="card kpi"><span className="l">{t("arrivalsToday")}</span><span className="v num">{arrivals.length}</span><span className="s">{t("dayStats", { done: arrivals.filter((r) => r.done).length, persons: persons(arrivals), seats: seats(arrivals) })}</span></div>
         <div className="card kpi"><span className="l">{t("pickupsToday")}</span><span className="v num">{pickups.length}</span><span className="s">{t("dayStats", { done: pickups.filter((r) => r.done).length, persons: persons(pickups), seats: seats(pickups) })}</span></div>
@@ -70,7 +71,7 @@ export default async function AdminHome() {
           <span className="v num">{onLot}{capacity > 0 && <span className="muted kpi-of"> / {capacity}</span>}</span>
           <span className="s">{capacity > 0 ? t("occupancy", { pct: Math.round((onLot / capacity) * 100) }) : t("noCapacity")}</span>
         </div>
-        <div className="card kpi"><span className="l">{t("cashOpen")}</span><span className={`v num${cashOpen > 0 ? " v-red" : ""}`}>{formatEuro(cashOpen)} €</span><span className="s">{t("cashOpenHint")}</span></div>
+        <div className="card kpi"><span className="l">{t("cashOpen")}</span><span className={`v num${cashOpen > 0 ? " v-red" : ""}`}>{formatMoney(cashOpen, locale)}</span><span className="s">{t("cashOpenHint")}</span></div>
       </div>
 
       {series && <RevenueChart days={series.days} values={series.values} title={t("revenueChart")} />}

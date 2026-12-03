@@ -26,3 +26,24 @@ export function formatDateTime(d: Date, locale: Locale | string): string {
     day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin",
   }).format(d);
 }
+
+/** Intl locale for a UI language (dates and numbers on staff pages). */
+export function intlLocale(locale: Locale | string): string {
+  return locale === "en" ? "en-GB" : "de-DE";
+}
+
+/** Amount without currency sign: "1.234,50" (de) / "1,234.50" (en). For texts that place the € themselves. */
+export function formatAmount(cents: number, locale: Locale | string): string {
+  return new Intl.NumberFormat(locale === "en" ? "en-GB" : "de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(cents / 100);
+}
+
+/** Date in Berlin time: "01.12.2026" (de) / "01/12/2026" (en). */
+export function formatDate(d: Date, locale: Locale | string): string {
+  return new Intl.DateTimeFormat(intlLocale(locale), { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Europe/Berlin" }).format(d);
+}
+
+/** Amount for an input field, no thousands separator: "1234,50" (de) / "1234.50" (en); parseEuro reads both. */
+export function formatInputAmount(cents: number, locale: Locale | string): string {
+  const s = (cents / 100).toFixed(2);
+  return locale === "en" ? s : s.replace(".", ",");
+}

@@ -2,10 +2,11 @@
 // flight chip, persons/seats text, payment text. Markup and class names follow the approved screens
 // docs/ui-html/transfers.html and fahrer.html (styles/app.css).
 import Link from "next/link";
-import { useTranslations } from "next-intl";
-import { formatEuro } from "@/lib/rates/form";
+import { useLocale, useTranslations } from "next-intl";
 import { openAmountCents, type TransferRow } from "@/lib/transfers";
 import type { TransferBooking } from "@/lib/transfers/server";
+import { ServerText } from "@/components/server-text";
+import { formatAmount, formatMoney, intlLocale } from "@/lib/i18n";
 
 const PHONE_PATH =
   "M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z";
@@ -71,7 +72,7 @@ export function FlightChip({ row }: { row: TransferRow<TransferBooking> }) {
   const tone = live ? { ok: " ok", amber: " warn", warn: " bad", muted: "" }[live.tone] : "";
   return (
     <span className={`chip${tone}`}>
-      <span className="mono">{flight}</span> · {live ? live.text : row.dir === "in" ? t("departure") : t("returnFlight")}
+      <span className="mono">{flight}</span> · {live ? <ServerText text={live.text} /> : row.dir === "in" ? t("departure") : t("returnFlight")}
     </span>
   );
 }
@@ -82,12 +83,13 @@ export function openOf(b: TransferBooking) {
 
 /** "44,10 € Online · bezahlt" / "62,00 € Bar · offen" */
 export function PriceMeta({ b }: { b: TransferBooking }) {
+  const locale = useLocale();
   const t = useTranslations("transfers");
   const open = openOf(b);
   return (
     <div className="meta">
-      <span className={`price ${open > 0 ? "cash" : "paid"}`}>{formatEuro(b.priceCents)} €</span>
-      {b.paymentMethod ? t(`pay.${b.paymentMethod}`) : "–"} · {open > 0 ? t("openAmount", { amount: formatEuro(open) }) : b.paymentMethod === "PARTNER" && !b.paid ? t("viaPartner") : t("paid")}
+      <span className={`price ${open > 0 ? "cash" : "paid"}`}>{formatMoney(b.priceCents, locale)}</span>
+      {b.paymentMethod ? t(`pay.${b.paymentMethod}`) : "–"} · {open > 0 ? t("openAmount", { amount: formatAmount(open, locale) }) : b.paymentMethod === "PARTNER" && !b.paid ? t("viaPartner") : t("paid")}
     </div>
   );
 }
@@ -116,8 +118,8 @@ export function Notes({ b }: { b: { customerNote: string | null; internalNote: s
 export const timeOf = (d: Date) =>
   new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit" }).format(d);
 
-export const dayLabel = (d: Date) =>
-  new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(d);
+export const dayLabel = (d: Date, locale: string = "de") =>
+  new Intl.DateTimeFormat(intlLocale(locale), { timeZone: "Europe/Berlin", weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(d);
 
 /** One row of the transfer list (also used for "Als Nächstes" on the dashboard). */
 export function TransferRowView({ r, office }: { r: TransferRow<TransferBooking>; office: boolean }) {

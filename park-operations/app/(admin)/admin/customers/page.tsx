@@ -7,12 +7,12 @@ import {
   parsePage,
 } from "@/lib/booking/list";
 import { db } from "@/lib/db";
-import { formatBerlin } from "@/lib/pricing";
 import { Pager } from "../bookings/pager";
 import { mergeCustomerAction } from "@/app/actions/customers";
 import { duplicateGroups } from "@/lib/booking/duplicates";
 import { Message } from "../rates/ui";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
+import { formatDateTime } from "@/lib/i18n";
 
 // Customers list (admin + dispo), laid out like the prototype: header, search, one table.
 // Customers with several bookings are flagged "Stammkunde".
@@ -21,6 +21,7 @@ export default async function CustomersPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const locale = await getLocale();
   const me = await requireOffice();
   const t = await getTranslations("adminCustomers");
   const ta = await getTranslations("admin");
@@ -129,7 +130,7 @@ export default async function CustomersPage({
                   <td>
                     {n}
                     {returning && <> <span className="ui-chip info">{t("returning")}</span></>}
-                    {last && <div className="ui-meta">{t("lastAt", { date: formatBerlin(last.arrivalAt) })}</div>}
+                    {last && <div className="ui-meta">{t("lastAt", { date: formatDateTime(last.arrivalAt, locale) })}</div>}
                   </td>
                   <td>
                     <span className="ui-chips" style={{ marginTop: 0 }}>

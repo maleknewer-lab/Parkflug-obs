@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { campaignAction, saveCouponAction, stopCampaignAction } from "@/app/actions/marketing";
 import { db } from "@/lib/db";
 import { DEFAULT_BODY, DEFAULT_SUBJECT, fillOffer, PLACEHOLDERS, type Audience } from "@/lib/marketing";
@@ -7,6 +7,7 @@ import { audienceFor, offerValues } from "@/lib/marketing-server";
 import { dateColumnKey, toBerlinLocalInput } from "@/lib/pricing";
 import { requireRole } from "@/lib/session";
 import { Message } from "../rates/ui";
+import { formatMoney } from "@/lib/i18n";
 
 // "Angebote senden" (admin only), like docs/ui-html/marketing.html: KPIs, new period offer (creates its
 // coupon and sends it by e-mail in batches), coupons with travel period / validity / use limit, sent offers.
@@ -21,6 +22,7 @@ const AUDIENCES = ["all", "returning", "inactive"] as const;
 export default async function MarketingPage({ searchParams }: { searchParams: Promise<{ brand?: string; saved?: string; error?: string }> }) {
   await requireRole("admin");
   const [t, ta] = await Promise.all([getTranslations("adminMarketing"), getTranslations("admin")]);
+  const locale = await getLocale();
   const audLabel = (a: string) => ((AUDIENCES as readonly string[]).includes(a) ? t(`audience_${a}`) : a);
   const sp = await searchParams;
   const now = new Date();
@@ -149,7 +151,7 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
           return (
             <details key={c.id} className="ui-details ui-season">
               <summary>
-                <span className="ui-code">{c.code}</span>&nbsp;· {c.kind === "PERCENT" ? `${c.value} %` : `${(c.value / 100).toFixed(2).replace(".", ",")} €`}
+                <span className="ui-code">{c.code}</span>&nbsp;· {c.kind === "PERCENT" ? `${c.value} %` : formatMoney(c.value, locale)}
                 <span className="ui-meta">
                   &nbsp;· {c.brandId ? b.name : t("allBrandsLower")}
                   {c.arrivalFrom || c.arrivalTo ? t("travelRange", { from: deKey(c.arrivalFrom) || "…", to: deKey(c.arrivalTo) || "…" }) : ""}

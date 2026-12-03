@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
+import { serverText } from "@/lib/server-text";
 import { allowedBrandIds } from "@/lib/booking/auth";
 import { db } from "@/lib/db";
 import { invoiceStatus } from "@/lib/invoices";
@@ -15,10 +16,10 @@ import {
 } from "@/lib/invoices/list";
 import { germanDate } from "@/lib/invoices/pdf";
 import { requireRole } from "@/lib/session";
-import { formatEuro } from "@/lib/rates/form";
 import { Pager } from "../bookings/pager";
 import { sendInvoiceAction } from "@/app/actions/messages";
 import { Message } from "../rates/ui";
+import { formatMoney } from "@/lib/i18n";
 
 const TABS: [string, string][] = [["", "tabAll"], ["paid", "tabPaid"], ["open", "tabOpen"], ["cancelled", "tabCancelled"], ["storno", "tabStorno"]];
 const CHIP = { paid: "ok", open: "amber", cancelled: "warn", storno: "warn" } as const;
@@ -26,6 +27,7 @@ const CHIP = { paid: "ok", open: "amber", cancelled: "warn", storno: "warn" } as
 // Rechnungen (admin only), laid out like docs/ui-html/rechnungen.html: header, monthly KPIs, search + status tabs,
 // one table with PDF links. Invoices are never edited or deleted here — corrections happen on the booking page (storno).
 export default async function InvoicesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const locale = await getLocale();
   const me = await requireRole("admin");
   const tr = await getTranslations("adminInvoices");
   const sp = await searchParams;
@@ -55,7 +57,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
     db.company.findMany({ where: { invoicePrefix: { not: null } }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
   const t = summarizeInvoices(monthRows.map((r) => ({ ...r, hasStorno: r.storno !== null })));
-  const period = f.month === "all" ? tr("periodAll") : monthLabel(f.month);
+  const period = f.month === "all" ? tr("periodAll") : serverText(monthLabel(f.month), locale);
 
   const keep = { q: f.q || null, company: f.companyId, month: f.month === currentMonth(now) ? null : f.month, status: f.status };
   const tabHref = (status: string) => {
@@ -88,22 +90,22 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
       <div className="kpis">
         <div className="card kpi hero">
           <span className="l">{tr("kpiRevenue", { period })}</span>
-          <span className="v num">{formatEuro(t.balance.grossCents)} €</span>
+          <span className="v num">{formatMoney(t.balance.grossCents, locale)}</span>
           <span className="s">{tr("invoicesCount", { n: t.invoices.count })}{t.stornos.count ? tr("stornosCount", { n: t.stornos.count }) : ""}</span>
         </div>
         <div className="card kpi">
           <span className="l">{tr("kpiVat")}</span>
-          <span className="v num">{formatEuro(t.balance.vatCents)} €</span>
-          <span className="s">{tr("net", { amount: `${formatEuro(t.balance.netCents)} €` })}</span>
+          <span className="v num">{formatMoney(t.balance.vatCents, locale)}</span>
+          <span className="s">{tr("net", { amount: `${formatMoney(t.balance.netCents, locale)}` })}</span>
         </div>
         <div className="card kpi">
           <span className="l">{tr("kpiOpen")}</span>
-          <span className="v num">{formatEuro(t.open.grossCents)} €</span>
+          <span className="v num">{formatMoney(t.open.grossCents, locale)}</span>
           <span className="s">{tr("invoicesCount", { n: t.open.count })}</span>
         </div>
         <div className="card kpi">
           <span className="l">{tr("kpiStornos")}</span>
-          <span className="v num">{formatEuro(t.stornos.grossCents)} €</span>
+          <span className="v num">{formatMoney(t.stornos.grossCents, locale)}</span>
           <span className="s">{tr("documents", { n: t.stornos.count })}</span>
         </div>
       </div>
@@ -113,7 +115,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
         <input className="ui-inp ui-search" type="search" name="q" defaultValue={f.q} aria-label={tr("searchLabel")} placeholder={tr("searchPlaceholder")} />
         <select className="ui-inp" name="month" defaultValue={f.month} aria-label={tr("month")} style={{ width: "auto" }}>
           {recentMonths(currentMonth(now), 24).map((m) => (
-            <option key={m} value={m}>{monthLabel(m)}</option>
+            <option key={m} value={m}>{serverText(monthLabel(m), locale)}</option>
           ))}
           <option value="all">{tr("allMonths")}</option>
         </select>
@@ -171,7 +173,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                     <div className="ui-meta">{i.brand.name}</div>
                   </td>
                   <td><span className={`ui-chip ${CHIP[st]}`}>{tr(`status_${st}`)}</span></td>
-                  <td className="r ui-price">{formatEuro(i.grossCents)} €</td>
+                  <td className="r ui-price">{formatMoney(i.grossCents, locale)}</td>
                   <td style={{ whiteSpace: "nowrap" }}>
                     <a className="btn soft sm" href={`/api/invoices/${i.id}/pdf`} target="_blank" rel="noopener">{tr("view")}</a>{" "}
                     <a className="btn soft sm" href={`/api/invoices/${i.id}/pdf?download=1`}>PDF</a>{" "}

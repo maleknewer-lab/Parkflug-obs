@@ -1,13 +1,12 @@
 import Link from "next/link";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { allowedBrandIds } from "@/lib/booking/auth";
 import { formatPercentBp } from "@/lib/channels";
 import { loadStatement } from "@/lib/channels/server";
 import { currentMonth, monthLabel, recentMonths } from "@/lib/invoices/list";
-import { formatBerlin } from "@/lib/pricing/dates";
-import { formatEuro } from "@/lib/rates/form";
 import { requireRole } from "@/lib/session";
+import { formatDateTime, formatMoney } from "@/lib/i18n";
 
 // Monthly statement of one channel (admin only): bookings by arrival day (Berlin) with gross, commission and
 // net, to check the portal's invoice. Cancelled bookings are listed but not counted. CSV via the API route.
@@ -22,6 +21,7 @@ export default async function ChannelStatementPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ month?: string }>;
 }) {
+  const locale = await getLocale();
   const me = await requireRole("admin");
   const [t, tr] = await Promise.all([getTranslations("adminChannels"), getTranslations()]);
   const { id } = await params;
@@ -53,17 +53,17 @@ export default async function ChannelStatementPage({
       <div className="kpis">
         <div className="card kpi hero">
           <span className="l">{t("grossPortal")}</span>
-          <span className="v num">{formatEuro(s.grossCents)} €</span>
+          <span className="v num">{formatMoney(s.grossCents, locale)}</span>
           <span className="s">{t("bookingCount", { n: s.bookings })}{s.cancelled ? ` · ${t("cancelledNotCounted", { n: s.cancelled })}` : ""}</span>
         </div>
         <div className="card kpi">
           <span className="l">{t("colCommission")}</span>
-          <span className="v num">{formatEuro(s.commissionCents)} €</span>
+          <span className="v num">{formatMoney(s.commissionCents, locale)}</span>
           <span className="s">{t("portalKeeps")}</span>
         </div>
         <div className="card kpi">
           <span className="l">{t("colNet")}</span>
-          <span className="v num">{formatEuro(s.netCents)} €</span>
+          <span className="v num">{formatMoney(s.netCents, locale)}</span>
           <span className="s">{channel.paidToPortal ? t("portalPaysUs") : t("customerPaysOnSite")}</span>
         </div>
       </div>
@@ -94,12 +94,12 @@ export default async function ChannelStatementPage({
                 <tr key={r.code} className={r.counted ? "" : "ui-dim"}>
                   <td>{bid ? <Link className="ui-code" href={`/admin/bookings/${bid}`}>{r.code}</Link> : r.code}</td>
                   <td className="ui-mono">{r.externalRef ?? "—"}</td>
-                  <td className="ui-mono" style={{ whiteSpace: "nowrap" }}>{formatBerlin(r.arrivalAt)}<div className="ui-meta">{t("until", { date: formatBerlin(r.departureAt) })}</div></td>
+                  <td className="ui-mono" style={{ whiteSpace: "nowrap" }}>{formatDateTime(r.arrivalAt, locale)}<div className="ui-meta">{t("until", { date: formatDateTime(r.departureAt, locale) })}</div></td>
                   <td>{r.customerName}<div className="ui-meta">{r.plate}</div></td>
                   <td><span className={`ui-chip ${tone}`}>{label}</span></td>
-                  <td className="r ui-price">{formatEuro(r.priceCents)} €</td>
-                  <td className="r ui-price">{formatEuro(r.commissionCents ?? 0)} €</td>
-                  <td className="r ui-price">{formatEuro(r.netCents)} €</td>
+                  <td className="r ui-price">{formatMoney(r.priceCents, locale)}</td>
+                  <td className="r ui-price">{formatMoney(r.commissionCents ?? 0, locale)}</td>
+                  <td className="r ui-price">{formatMoney(r.netCents, locale)}</td>
                 </tr>
               );
             })}

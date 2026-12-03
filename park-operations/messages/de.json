@@ -8,7 +8,8 @@
     "mainMenu": "Hauptmenü",
     "user": "Benutzer",
     "tooMany": "Zu viele Anfragen. Bitte versuchen Sie es in einigen Minuten erneut.",
-    "save": "Speichern"
+    "save": "Speichern",
+    "invalidLink": "Dieser Link ist ungültig."
   },
   "roles": {
     "admin": "Admin",
@@ -1314,5 +1315,57 @@
     "checkIn": "Check-in",
     "checkOut": "Check-out",
     "notArrived": "Nicht angekommen"
+  },
+  "history": {
+    "create": "Angelegt",
+    "update": "Geändert",
+    "apply_price": "Preis übernommen",
+    "cancel": "Storniert",
+    "customer_cancel": "Vom Kunden storniert",
+    "expire_unpaid": "Unbezahlt verfallen",
+    "confirm": "Bestätigt",
+    "payment_confirmed": "Zahlung bestätigt",
+    "payment_reconfirmed": "Zahlung erneut bestätigt",
+    "payment_flag": "Zahlung auffällig",
+    "flag": "Auffällig",
+    "refund": "Erstattet",
+    "refund_failed": "Erstattung fehlgeschlagen",
+    "check_in": "Check-in",
+    "transfer_step": "Transferschritt",
+    "check_out": "Check-out",
+    "invoice": "Rechnung erstellt",
+    "invoice_storno": "Rechnung storniert",
+    "invoice_reissue": "Rechnung neu erstellt",
+    "invoice_failed": "Rechnung nicht möglich",
+    "email_sent": "E-Mail gesendet",
+    "email_skipped": "E-Mail übersprungen",
+    "email_failed": "E-Mail fehlgeschlagen",
+    "whatsapp_sent": "WhatsApp gesendet",
+    "whatsapp_skipped": "WhatsApp übersprungen",
+    "whatsapp_failed": "WhatsApp fehlgeschlagen",
+    "channel_import": "Vom Portal übernommen",
+    "channel_update": "Vom Portal geändert",
+    "channel_cancel": "Vom Portal storniert",
+    "customer_merge": "Kunden zusammengeführt",
+    "confirmed": "Bestätigt",
+    "cancelled": "Storniert",
+    "yes": "ja",
+    "no": "nein"
+  },
+  "invite": {
+    "title": "Passwort festlegen",
+    "hello": "Hallo {name}, legen Sie Ihr Passwort für <b>{email}</b> fest. Danach melden Sie sich damit an.",
+    "toLogin": "Zur Anmeldung",
+    "newPassword": "Neues Passwort",
+    "repeat": "Passwort wiederholen",
+    "minLength": "Mindestens 10 Zeichen.",
+    "saving": "Speichern …",
+    "save": "Passwort speichern"
+  },
+  "unsubscribe": {
+    "title": "E-Mails abbestellen",
+    "done": "✓ Sie erhalten von uns keine Werbe- und Bewertungs-E-Mails mehr. Nachrichten zu Ihren Buchungen (z. B. Bestätigung, Rechnung) bekommen Sie weiterhin.",
+    "question": "Möchten Sie keine Werbe- und Bewertungs-E-Mails mehr von uns erhalten? Nachrichten zu Ihren Buchungen bekommen Sie weiterhin.",
+    "confirm": "Ja, abbestellen"
   }
 }

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import {
   createExtraAction,
   createRateAction,
@@ -21,10 +21,11 @@ import { db } from "@/lib/db";
 import { liveAllowed, smtpStatus } from "@/lib/notifications/rules";
 import { flightApiReady } from "@/lib/flights/client";
 import { WA_TEMPLATES, waEnvStatus } from "@/lib/whatsapp/rules";
-import { formatEuro, formatVatPercent } from "@/lib/rates/form";
+import { formatVatPercent } from "@/lib/rates/form";
 import { requireRole } from "@/lib/session";
 import { Check, Field, Message, TextArea } from "./ui";
 import { DynamicPricingCard, RatePriceCard, SeasonsCard, ShuttleCapCard } from "./pricing-parts";
+import { formatAmount, formatInputAmount } from "@/lib/i18n";
 
 // Tarife & Preise (admin only), laid out like the approved prototype:
 // header → brand switch → Personen & Kindersitze / Regeln → one card per rate with its price grid → extras → links, payment.
@@ -34,6 +35,7 @@ export default async function RatesPage({
 }: {
   searchParams: Promise<{ saved?: string; error?: string; brand?: string; season?: string }>;
 }) {
+  const locale = await getLocale();
   await requireRole("admin");
   const t = await getTranslations("adminRates");
   const ta = await getTranslations("admin");
@@ -128,11 +130,11 @@ export default async function RatesPage({
           <Check label={t("seatsEnabled")} name="seatsEnabled" checked={b.seatsEnabled} />
           <Check label={t("kidsCount")} name="kidsCountAsPerson" checked={b.kidsCountAsPerson} />
           <Field label={t("personsIncluded")} name="personsIncluded" defaultValue={b.personsIncluded} />
-          <Field label={t("extraPersonPrice")} name="extraPersonPrice" defaultValue={formatEuro(b.extraPersonPriceCents)} />
-          <Field label={t("seatPrice")} name="seatPrice" defaultValue={formatEuro(b.seatPriceCents)} />
+          <Field label={t("extraPersonPrice")} name="extraPersonPrice" defaultValue={formatInputAmount(b.extraPersonPriceCents, locale)} />
+          <Field label={t("seatPrice")} name="seatPrice" defaultValue={formatInputAmount(b.seatPriceCents, locale)} />
         </div>
         <div className="ui-meta">
-          {t("example", { amount: formatEuro(exampleCents) })}
+          {t("example", { amount: formatAmount(exampleCents, locale) })}
         </div>
 
         <div className="ui-sec-t" style={{ marginTop: 6 }}>{t("rulesTitle")}</div>
@@ -140,8 +142,8 @@ export default async function RatesPage({
           <Field label={t("oversize")} name="oversizeSurchargePct" defaultValue={b.oversizeSurchargePct} hint={t("oversizeHint")} />
           <Field label={t("minLead")} name="minLeadHours" defaultValue={b.minLeadHours} />
           <Field label={t("freeCancel")} name="freeCancelHours" defaultValue={b.freeCancelHours} />
-          <Field label={t("overstayGarage")} name="overstayFeeGarage" defaultValue={formatEuro(b.overstayFeeGarageCents)} />
-          <Field label={t("overstayOutdoor")} name="overstayFeeOutdoor" defaultValue={formatEuro(b.overstayFeeOutdoorCents)} />
+          <Field label={t("overstayGarage")} name="overstayFeeGarage" defaultValue={formatInputAmount(b.overstayFeeGarageCents, locale)} />
+          <Field label={t("overstayOutdoor")} name="overstayFeeOutdoor" defaultValue={formatInputAmount(b.overstayFeeOutdoorCents, locale)} />
           <Field label={t("returningDiscount")} name="returningDiscountPct" defaultValue={b.returningDiscountPct} />
           <Field label={t("vatRate")} name="vatRate" defaultValue={formatVatPercent(b.vatRateBp)} hint={t("vatHint")} />
         </div>
@@ -199,7 +201,7 @@ export default async function RatesPage({
               <input type="hidden" name="id" value={e.id} />
               {hidden}
               <input className="ui-inp" name="name" defaultValue={e.name} aria-label={t("name")} />
-              <input className="ui-inp ui-mono" name="price" inputMode="decimal" defaultValue={formatEuro(e.priceCents)} aria-label={t("priceEuro")} />
+              <input className="ui-inp ui-mono" name="price" inputMode="decimal" defaultValue={formatInputAmount(e.priceCents, locale)} aria-label={t("priceEuro")} />
               <label className="ui-check"><input type="checkbox" name="active" defaultChecked={e.active} /><span>{ta("active")}</span></label>
               <button className="btn soft sm" type="submit">{ta("save")}</button>
             </form>

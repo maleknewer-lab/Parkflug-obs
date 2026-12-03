@@ -5,6 +5,7 @@
 // what was typed and the error is shown above the buttons. On success the action redirects.
 import { startTransition, useActionState, type CSSProperties, type ReactNode } from "react";
 import type { BookingFormState } from "@/app/actions/bookings";
+import { ServerText } from "@/components/server-text";
 
 export function KeepForm(props: {
   action: (prev: BookingFormState, fd: FormData) => Promise<BookingFormState>;
@@ -25,7 +26,7 @@ export function KeepForm(props: {
       aria-busy={pending}
     >
       {state.error && (
-        <div className="ui-banner" role="alert" key={state.at}>⚠ {state.error}</div>
+        <div className="ui-banner" role="alert" key={state.at}>⚠ <ServerText text={state.error} /></div>
       )}
       <fieldset disabled={pending} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: "contents" }}>
         {props.children}

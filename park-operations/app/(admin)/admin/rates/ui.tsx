@@ -1,5 +1,6 @@
 import { useTranslations } from "next-intl";
 import type { CSSProperties, ReactNode } from "react";
+import { ServerText } from "@/components/server-text";
 
 // Small shared form pieces (they use next-intl's useTranslations, which works in server and client components) for the price pages (server components, no client JS needed).
 // Styled by the shared kit admin-ui.css (loaded by app/(admin)/admin/layout.tsx).
@@ -92,7 +93,7 @@ export function TriSelect(props: { label: string; name: string; value: boolean |
 
 export function Message(props: { saved?: string; error?: string }): ReactNode {
   const t = useTranslations("admin");
-  if (props.error) return <div className="ui-msg err" role="alert">⚠ {props.error}</div>;
-  if (props.saved) return <div className="ui-msg ok">✓ {props.saved === "1" ? t("saved") : props.saved}</div>;
+  if (props.error) return <div className="ui-msg err" role="alert">⚠ <ServerText text={props.error} /></div>;
+  if (props.saved) return <div className="ui-msg ok">✓ {props.saved === "1" ? t("saved") : <ServerText text={props.saved} />}</div>;
   return null;
 }

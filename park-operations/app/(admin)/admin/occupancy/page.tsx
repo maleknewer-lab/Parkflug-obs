@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { createBlockedPeriodAction, deleteBlockedPeriodAction, updateCapacityAction } from "@/app/actions/occupancy";
 import { Message } from "../rates/ui";
 import { allowedBrandIds, requireOffice } from "@/lib/booking/auth";
@@ -7,17 +7,19 @@ import { withContact } from "@/lib/booking/contact";
 import { db } from "@/lib/db";
 import { dailyOccupancy, occupancyPct } from "@/lib/occupancy";
 import { berlinDateKey } from "@/lib/pricing/dates";
-import { dateColumnKey, formatBerlin } from "@/lib/pricing";
+import { dateColumnKey } from "@/lib/pricing";
 import { berlinDayRange, shiftDay } from "@/lib/transfers/day";
+import { formatDateTime } from "@/lib/i18n";
 
 // Belegung (admin + Büro), like docs/ui-html/belegung.html: occupancy of the next 30 days against the
 // lots' capacity, and the cars that are on the lot right now (place, pickup, status).
 export const dynamic = "force-dynamic";
 
 const ON_LOT = ["arrived_at_lot", "taken_to_airport", "waiting_for_pickup", "back_at_lot"] as const;
-const dayLabel = (k: string) => `${k.slice(8, 10)}.${k.slice(5, 7)}.`;
+const dayLabel = (k: string, locale: string) => (locale === "en" ? `${k.slice(8, 10)}/${k.slice(5, 7)}` : `${k.slice(8, 10)}.${k.slice(5, 7)}.`);
 
 export default async function OccupancyPage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string }> }) {
+  const locale = await getLocale();
   const sp = await searchParams;
   const me = await requireOffice();
   const [t, ta] = await Promise.all([getTranslations("adminOccupancy"), getTranslations("admin")]);
@@ -83,9 +85,9 @@ export default async function OccupancyPage({ searchParams }: { searchParams: Pr
               return (
                 <g key={k}>
                   <rect className={`occ-bar${pct >= 95 ? " full" : pct >= 85 ? " high" : ""}`} x={i * 24 + 3} y={H - h} width={18} height={h} rx={3}>
-                    <title>{`${dayLabel(k)}: ${t("vehicles", { n })}${capacity ? ` (${pct} %)` : ""}`}</title>
+                    <title>{`${dayLabel(k, locale)}: ${t("vehicles", { n })}${capacity ? ` (${pct} %)` : ""}`}</title>
                   </rect>
-                  {i % 5 === 0 && <text className="occ-lbl" x={i * 24 + 12} y={H + 14}>{dayLabel(k)}</text>}
+                  {i % 5 === 0 && <text className="occ-lbl" x={i * 24 + 12} y={H + 14}>{dayLabel(k, locale)}</text>}
                 </g>
               );
             })}
@@ -95,7 +97,7 @@ export default async function OccupancyPage({ searchParams }: { searchParams: Pr
           <summary>{t("asTable")}</summary>
           <div className="ui-stack" style={{ paddingTop: 8, gap: 2 }}>
             {days.map((k) => (
-              <div key={k} className="ui-kv"><span className="ui-mono">{dayLabel(k)}</span><span>{occ.get(k) ?? 0}{capacity ? ` · ${occupancyPct(occ.get(k) ?? 0, capacity)} %` : ""}</span></div>
+              <div key={k} className="ui-kv"><span className="ui-mono">{dayLabel(k, locale)}</span><span>{occ.get(k) ?? 0}{capacity ? ` · ${occupancyPct(occ.get(k) ?? 0, capacity)} %` : ""}</span></div>
             ))}
           </div>
         </details>
@@ -128,7 +130,7 @@ export default async function OccupancyPage({ searchParams }: { searchParams: Pr
             <input type="hidden" name="id" value={b.id} />
             <span>
               <b className="ui-mono">{b.startDate.getTime() === b.endDate.getTime() ? de(b.startDate) : `${de(b.startDate)} – ${de(b.endDate)}`}</b>
-              {" · "}{b.brand.name}{b.location ? ` · ${b.location.name}` : t("allLotsSuffix")}{b.reason ? ` · ${b.reason}` : ""}
+              {" · "}{b.brand.name}{b.location ? ` · ${b.location.name}` : t("allLotsSuffix")}{b.reason ? " · " : ""}{b.reason}
             </span>
             {me.role === "admin" && <button className="btn soft sm" type="submit">{t("unblock")}</button>}
           </form>
@@ -165,7 +167,7 @@ export default async function OccupancyPage({ searchParams }: { searchParams: Pr
                   {b.customer.phone && <div><a href={`tel:${b.customer.phone}`}>{b.customer.phone}</a></div>}
                 </td>
                 <td className="ui-mono">{b.space?.label ?? "—"}</td>
-                <td className="ui-mono">{formatBerlin(b.departureAt)}{b.departureAt < now ? <> <span className="ui-chip warn">{t("overdue")}</span></> : null}</td>
+                <td className="ui-mono">{formatDateTime(b.departureAt, locale)}{b.departureAt < now ? <> <span className="ui-chip warn">{t("overdue")}</span></> : null}</td>
                 <td><span className="ui-chip info">{ta(`transfer_${b.transferStatus}`)}</span></td>
               </tr>
             ))}
