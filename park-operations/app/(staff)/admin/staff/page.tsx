@@ -1,3 +1,4 @@
+import { getTranslations } from "next-intl/server";
 import { setActiveAction, setRoleAction } from "@/app/actions/staff";
 import { attendanceSummary, dayCell, hoursByUser, type ShiftRow } from "@/lib/attendance";
 import { db } from "@/lib/db";
@@ -18,10 +19,11 @@ export const dynamic = "force-dynamic";
 const time = (d: Date) => new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit" }).format(d);
 const dayHead = (d: Date) => new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", weekday: "short", day: "2-digit", month: "2-digit" }).format(d);
 const hours = (h: number) => h.toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const ROLE_NAME = { admin: "Admin", dispo: "Büro / Disposition", fahrer: "Fahrer" } as const;
 
 export default async function StaffPage() {
   const me = await requireRole("admin");
+  const [t, tr] = await Promise.all([getTranslations("adminStaff"), getTranslations()]);
+  const roleName = (r: string) => tr(`roles.${r}`);
   const now = new Date();
   const todayKey = berlinDateKey(now);
   const days = Array.from({ length: 7 }, (_, i) => shiftDay(todayKey, i - 6)).map((k) => berlinDayRange(k)!);
@@ -45,31 +47,31 @@ export default async function StaffPage() {
     <div className="page">
       <div className="ph">
         <div>
-          <h1>Mitarbeiter &amp; Rechte</h1>
-          <p>{users.filter((u) => u.active).length} Zugänge · Anmeldung per eigener E-Mail</p>
+          <h1>{tr("nav.mitarbeiter")}</h1>
+          <p>{t("subtitle", { n: users.filter((u) => u.active).length })}</p>
         </div>
       </div>
 
       <div className="kpis">
-        <div className="card kpi hero"><span className="l">Jetzt im Dienst</span><span className="v num">{sum.onDuty.length}</span><span className="s">{list(sum.onDuty)}</span></div>
-        <div className="card kpi"><span className="l">Heute gearbeitet</span><span className="v num">{sum.workedToday.length}</span><span className="s">{list(sum.workedToday)}</span></div>
-        <div className="card kpi"><span className="l">Heute nicht da</span><span className={`v num${sum.absentToday.length ? " v-red" : ""}`}>{sum.absentToday.length}</span><span className="s">{list(sum.absentToday)}</span></div>
-        <div className="card kpi"><span className="l">Stunden 7 Tage</span><span className="v num">{hours(sum.weekHours)}</span><span className="s">alle Mitarbeiter</span></div>
+        <div className="card kpi hero"><span className="l">{t("onDuty")}</span><span className="v num">{sum.onDuty.length}</span><span className="s">{list(sum.onDuty)}</span></div>
+        <div className="card kpi"><span className="l">{t("workedToday")}</span><span className="v num">{sum.workedToday.length}</span><span className="s">{list(sum.workedToday)}</span></div>
+        <div className="card kpi"><span className="l">{t("absentToday")}</span><span className={`v num${sum.absentToday.length ? " v-red" : ""}`}>{sum.absentToday.length}</span><span className="s">{list(sum.absentToday)}</span></div>
+        <div className="card kpi"><span className="l">{t("hours7")}</span><span className="v num">{hours(sum.weekHours)}</span><span className="s">{t("allStaff")}</span></div>
       </div>
 
       <details className="card pad">
-        <summary className="btn go">+ Mitarbeiter</summary>
+        <summary className="btn go">{t("addStaff")}</summary>
         <div className="details-body">
-          <div className="sec-t">Neuen Mitarbeiter anlegen</div>
+          <div className="sec-t">{t("createTitle")}</div>
           <CreateStaffForm />
-          <div className="meta">Mit „Einladung per E-Mail“ bekommt der Mitarbeiter einen Link (72 Stunden gültig) und legt sein Passwort selbst fest. Kommt keine E-Mail an, wird der Link hier einmal angezeigt.</div>
+          <div className="meta">{t("inviteHint")}</div>
         </div>
       </details>
 
       <div className="card scroll">
         <table className="tbl">
           <thead>
-            <tr><th>Mitarbeiter</th><th>Rolle</th><th>Heute</th><th>Check-in / -out</th><th className="r">Kasse heute</th><th className="r">Std. 7 Tage</th><th>Zugang</th></tr>
+            <tr><th>{t("colStaff")}</th><th>{t("colRole")}</th><th>{t("colToday")}</th><th>{t("colCheckInOut")}</th><th className="r">{t("colCash")}</th><th className="r">{t("colHours")}</th><th>{t("colAccess")}</th></tr>
           </thead>
           <tbody>
             {users.map((u) => {
@@ -79,26 +81,26 @@ export default async function StaffPage() {
                   <td>
                     <div className="who-row">
                       <span className={`dot ${st?.kind === "on_duty" ? "on" : st?.kind === "worked" ? "done" : ""}`}></span>
-                      <div><b>{u.name}</b>{u.id === me.id && <span className="meta"> (du)</span>}<div className="meta">{u.email}</div></div>
+                      <div><b>{u.name}</b>{u.id === me.id && <span className="meta"> {t("you")}</span>}<div className="meta">{u.email}</div></div>
                     </div>
                   </td>
                   <td>
                     {u.id === me.id ? (
-                      ROLE_NAME[u.role]
+                      roleName(u.role)
                     ) : (
                       <form action={setRoleAction} className="inline-form">
                         <input type="hidden" name="id" value={u.id} />
-                        <select className="inp sm" name="role" defaultValue={u.role} aria-label={`Rolle von ${u.name}`}>
-                          {ROLES.map((r) => <option key={r} value={r}>{ROLE_NAME[r]}</option>)}
+                        <select className="inp sm" name="role" defaultValue={u.role} aria-label={t("roleOf", { name: u.name })}>
+                          {ROLES.map((r) => <option key={r} value={r}>{roleName(r)}</option>)}
                         </select>
-                        <button className="btn soft sm" type="submit">OK</button>
+                        <button className="btn soft sm" type="submit">{t("ok")}</button>
                       </form>
                     )}
                   </td>
                   <td>
-                    {!u.active ? <span className="chip">gesperrt</span>
-                      : st?.kind === "on_duty" ? <span className="chip ok"><i></i>Im Dienst seit {time(st.since)}</span>
-                      : st?.kind === "worked" ? <span className="chip">Heute {time(st.from)}–{time(st.to)}</span>
+                    {!u.active ? <span className="chip">{t("locked")}</span>
+                      : st?.kind === "on_duty" ? <span className="chip ok"><i></i>{t("onDutySince", { time: time(st.since) })}</span>
+                      : st?.kind === "worked" ? <span className="chip">{t("todayFromTo", { from: time(st.from), to: time(st.to) })}</span>
                       : <span className="muted">–</span>}
                   </td>
                   <td className="num">{count(u.id, "check_in")} / {count(u.id, "check_out")}</td>
@@ -106,7 +108,7 @@ export default async function StaffPage() {
                   <td className="num r">{hours(weekHours.get(u.id) ?? 0)}</td>
                   <td>
                     <details>
-                      <summary className="btn soft sm">Zugang</summary>
+                      <summary className="btn soft sm">{t("colAccess")}</summary>
                       <div className="details-body">
                         {u.active && <PasswordLinkForm id={u.id} />}
                         <ResetPasswordForm id={u.id} />
@@ -114,7 +116,7 @@ export default async function StaffPage() {
                           <form action={setActiveAction}>
                             <input type="hidden" name="id" value={u.id} />
                             <input type="hidden" name="active" value={String(!u.active)} />
-                            <button className={`btn sm ${u.active ? "stop" : ""}`} type="submit">{u.active ? "Sperren (beendet Schicht)" : "Entsperren"}</button>
+                            <button className={`btn sm ${u.active ? "stop" : ""}`} type="submit">{u.active ? t("lock") : t("unlock")}</button>
                           </form>
                         )}
                       </div>
@@ -128,9 +130,9 @@ export default async function StaffPage() {
       </div>
 
       <div className="card scroll">
-        <div className="pad head"><div className="sec-t flush">Anwesenheit letzte 7 Tage</div></div>
+        <div className="pad head"><div className="sec-t flush">{t("attendanceTitle")}</div></div>
         <table className="tbl">
-          <thead><tr><th>Mitarbeiter</th>{days.map((d) => <th key={d.start.toISOString()}>{dayHead(d.start)}</th>)}</tr></thead>
+          <thead><tr><th>{t("colStaff")}</th>{days.map((d) => <th key={d.start.toISOString()}>{dayHead(d.start)}</th>)}</tr></thead>
           <tbody>
             {users.filter((u) => u.active).map((u) => (
               <tr key={u.id}>
@@ -140,7 +142,7 @@ export default async function StaffPage() {
                   return (
                     <td key={d.start.toISOString()}>
                       {c ? (
-                        <div className="att"><span className="mono">{time(c.first)}–{c.last ? time(c.last) : "jetzt"}</span><span className="meta">{hours(c.hours)} Std.</span></div>
+                        <div className="att"><span className="mono">{time(c.first)}–{c.last ? time(c.last) : t("now")}</span><span className="meta">{t("hoursShort", { h: hours(c.hours) })}</span></div>
                       ) : <span className="muted">–</span>}
                     </td>
                   );
@@ -152,13 +154,13 @@ export default async function StaffPage() {
       </div>
 
       <div className="card scroll">
-        <div className="pad head"><div className="sec-t flush">Wer darf was?</div></div>
+        <div className="pad head"><div className="sec-t flush">{t("permTitle")}</div></div>
         <table className="tbl permtbl">
-          <thead><tr><th>Bereich</th>{ROLES.map((r) => <th key={r}>{ROLE_NAME[r]}</th>)}</tr></thead>
+          <thead><tr><th>{t("colArea")}</th>{ROLES.map((r) => <th key={r}>{roleName(r)}</th>)}</tr></thead>
           <tbody>
             {NAV_ITEMS.map((i) => (
               <tr key={i.key}>
-                <td>{i.label}</td>
+                <td>{tr(`nav.${i.key}`)}</td>
                 {ROLES.map((r) => (
                   <td key={r}>{canAccess(r, i.href) && (!i.roles || i.roles.includes(r)) ? <span className="chip ok">✓</span> : <span className="muted">–</span>}</td>
                 ))}
@@ -166,7 +168,7 @@ export default async function StaffPage() {
             ))}
           </tbody>
         </table>
-        <div className="meta pad">Gesamtumsatz, Rechnungen, Preise und Mitarbeiter sieht nur der Admin. Die Tageskasse sehen Büro nur für heute und Fahrer nur die eigene.</div>
+        <div className="meta pad">{t("permNote")}</div>
       </div>
     </div>
   );

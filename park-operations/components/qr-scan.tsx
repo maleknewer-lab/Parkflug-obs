@@ -4,6 +4,7 @@
 // confirmation (the manage link) with the browser's BarcodeDetector. Where the browser has no
 // BarcodeDetector (e.g. older iPhones) the button is hidden and the driver types the code.
 import { useEffect, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 
 type Detector = { detect: (src: CanvasImageSource) => Promise<{ rawValue: string }[]> };
 
@@ -14,6 +15,7 @@ function codeFrom(text: string): string | null {
 }
 
 export function QrScanButton() {
+  const t = useTranslations("qrScan");
   const [supported, setSupported] = useState(false);
   const [open, setOpen] = useState(false);
   const [msg, setMsg] = useState("");
@@ -43,19 +45,19 @@ export function QrScanButton() {
           await new Promise((r) => setTimeout(r, 250));
         }
       } catch {
-        setMsg("Kamera nicht verfügbar – bitte die Buchungsnummer eintippen.");
+        setMsg(t("noCamera"));
       }
     })();
     return () => {
       stop = true;
       stream?.getTracks().forEach((t) => t.stop());
     };
-  }, [open]);
+  }, [open, t]);
 
   if (!supported) return null;
   return (
     <>
-      <button type="button" className="btn soft" onClick={() => { setMsg(""); setOpen(!open); }}>{open ? "Schließen" : "QR scannen"}</button>
+      <button type="button" className="btn soft" onClick={() => { setMsg(""); setOpen(!open); }}>{open ? t("close") : t("scan")}</button>
       {open && (
         <div className="qr-scan">
           <video ref={video} playsInline muted />

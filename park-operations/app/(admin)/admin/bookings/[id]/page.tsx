@@ -12,32 +12,22 @@ import { recomputeStoredBooking } from "@/lib/booking/server";
 import { bookingFormValues, manualPriceOf } from "@/lib/booking/values";
 import { withContact } from "@/lib/booking/contact";
 import { db } from "@/lib/db";
-import { historyValue, plural } from "@/lib/format";
-import { activeInvoice, INVOICE_STATUS_LABEL, invoiceStatus, manualCreateError } from "@/lib/invoices";
+import { historyValue } from "@/lib/format";
+import { getTranslations } from "next-intl/server";
+import { activeInvoice, invoiceStatus, manualCreateError } from "@/lib/invoices";
 import { formatBerlin, priceDifference } from "@/lib/pricing";
 import { formatEuro } from "@/lib/rates/form";
 import { Check, Field, Message } from "../../rates/ui";
 import { BookingFields } from "../fields";
 import { KeepForm } from "../keep-form";
 
-const STATUS = { unconfirmed: "Unbestätigt", confirmed: "Bestätigt", cancelled: "Storniert" } as const;
 const STATUS_CHIP = { unconfirmed: "amber", confirmed: "ok", cancelled: "warn" } as const;
-const SOURCE = { WEBSITE: "Website", PHONE: "Telefon / WhatsApp", PARTNER_PORTAL: "Partner-Portal", XPARK: "X-Park" } as const;
-const PAY = { CASH: "Bar", EC: "EC-Karte", ONLINE: "Online (Stripe)", PARTNER: "Partner" } as const;
-
-const MESSAGE_KIND: Record<string, string> = {
-  booking_confirmation: "Buchungsbestätigung",
-  booking_update: "Aktualisierte Bestätigung",
-  invoice: "Rechnung",
-  cancellation: "Stornierung",
-  handover: "Übergabeprotokoll",
-  arrival_reminder: "Erinnerung",
-  review: "Danke & Bewertung",
-  wa_confirmation: "WhatsApp: Bestätigung",
-  wa_reminder: "WhatsApp: Erinnerung",
-  wa_landed: "WhatsApp: Gelandet",
-};
-const MESSAGE_STATUS: Record<string, string> = { sent: "gesendet", delivered: "zugestellt", read: "gelesen", skipped: "nicht gesendet", failed: "Fehler", queued: "wartet" };
+// Message kinds / statuses with a translation (key "kind_<kind>" / "msgStatus_<status>"); others are shown as stored
+const MESSAGE_KINDS = new Set([
+  "booking_confirmation", "booking_update", "invoice", "cancellation", "handover",
+  "arrival_reminder", "review", "wa_confirmation", "wa_reminder", "wa_landed",
+]);
+const MESSAGE_STATUSES = new Set(["sent", "delivered", "read", "skipped", "failed", "queued"]);
 
 type Breakdown = { lines?: { label: string; quantity: number; totalCents: number }[] } | null;
 
@@ -53,6 +43,8 @@ export default async function BookingPage({
   searchParams: Promise<{ saved?: string; error?: string }>;
 }) {
   const me = await requireOffice();
+  const t = await getTranslations("adminBookingDetail");
+  const ta = await getTranslations("admin");
   const { id } = await params;
   const sp = await searchParams;
 
@@ -134,13 +126,13 @@ export default async function BookingPage({
     <div className="page">
       <div className="ui-ph">
         <div>
-          <Link href="/admin/bookings" className="ui-back">← Buchungen</Link>
+          <Link href="/admin/bookings" className="ui-back">{t("backToBookings")}</Link>
           <h1 className="ui-code">{b.code}</h1>
           <p>{b.brand.name} · {b.rate.name}</p>
         </div>
         <span className="ui-chips" style={{ marginTop: 0 }}>
-          <span className={`ui-chip ${STATUS_CHIP[b.status]}`}>{STATUS[b.status]}</span>
-          <span className={`ui-chip ${b.paid ? "ok" : "amber"}`}>{b.paid ? "bezahlt" : "offen"}</span>
+          <span className={`ui-chip ${STATUS_CHIP[b.status]}`}>{ta(`status_${b.status}`)}</span>
+          <span className={`ui-chip ${b.paid ? "ok" : "amber"}`}>{b.paid ? ta("paid") : ta("unpaid")}</span>
         </span>
       </div>
 
@@ -148,40 +140,40 @@ export default async function BookingPage({
 
       {cancelled && (
         <div className="ui-banner">
-          Storniert{b.cancelledAt ? ` am ${formatBerlin(b.cancelledAt)}` : ""} –{" "}
-          {b.cancelFree ? "kostenlos" : "nach Frist, der volle Preis bleibt fällig"}.
+          {b.cancelledAt ? t("cancelledOn", { date: formatBerlin(b.cancelledAt) }) : t("cancelled")} –{" "}
+          {b.cancelFree ? t("cancelFree") : t("cancelLate")}.
         </div>
       )}
 
       <section className="card pad ui-stack" style={{ gap: 8 }}>
-        <div className="ui-sec-t">Kunde</div>
+        <div className="ui-sec-t">{t("customer")}</div>
         <b>{b.customer.firstName} {b.customer.lastName}{b.customer.company ? ` · ${b.customer.company}` : ""}</b>
         <span className="ui-meta">{b.customer.email}</span>
         {b.customer.phone && <a href={`tel:${b.customer.phone}`}>{b.customer.phone}</a>}
       </section>
 
       <section className="card pad ui-stack" style={{ gap: 8 }}>
-        <div className="ui-sec-t">Reise &amp; Fahrzeug</div>
-        <div className="ui-kv"><span>Anreise</span><span>{formatBerlin(b.arrivalAt)}{b.outboundFlight ? ` · Flug ${b.outboundFlight}` : ""}</span></div>
-        <div className="ui-kv"><span>Abreise</span><span>{formatBerlin(b.departureAt)}{b.returnFlight ? ` · Flug ${b.returnFlight}` : ""}</span></div>
+        <div className="ui-sec-t">{t("tripVehicle")}</div>
+        <div className="ui-kv"><span>{t("arrival")}</span><span>{formatBerlin(b.arrivalAt)}{b.outboundFlight ? ` · ${t("flight", { no: b.outboundFlight })}` : ""}</span></div>
+        <div className="ui-kv"><span>{t("departure")}</span><span>{formatBerlin(b.departureAt)}{b.returnFlight ? ` · ${t("flight", { no: b.returnFlight })}` : ""}</span></div>
         <div className="ui-kv">
-          <span>Fahrzeug</span>
-          <span><span className="ui-plate">{b.plate}</span>{b.vehicle ? ` · ${b.vehicle}` : ""}{b.oversize ? " · übergroß" : ""}</span>
+          <span>{t("vehicle")}</span>
+          <span><span className="ui-plate">{b.plate}</span>{b.vehicle ? ` · ${b.vehicle}` : ""}{b.oversize ? ` · ${t("oversize")}` : ""}</span>
         </div>
         <div className="ui-kv">
-          <span>Personen</span>
+          <span>{t("persons")}</span>
           <span>
-            {persons} ({b.adults} Erw., {plural(b.kids, "Kind", "Kinder")})
-            {seats > 0 ? ` · Sitze: ${[b.seatBaby && plural(b.seatBaby, "Babyschale", "Babyschalen"), b.seatKind && plural(b.seatKind, "Kindersitz", "Kindersitze"), b.seatBoost && plural(b.seatBoost, "Sitzerhöhung", "Sitzerhöhungen")].filter(Boolean).join(", ")}` : ""}
+            {t("personsDetail", { persons, adults: b.adults, kids: b.kids })}
+            {seats > 0 ? ` · ${t("seatsList", { list: [b.seatBaby && t("seatBaby", { n: b.seatBaby }), b.seatKind && t("seatKind", { n: b.seatKind }), b.seatBoost && t("seatBoost", { n: b.seatBoost })].filter(Boolean).join(", ") })}` : ""}
           </span>
         </div>
         {b.extras.length > 0 && (
-          <div className="ui-kv"><span>Extras</span><span>{b.extras.map((e) => `${e.quantity}× ${e.extra.name}`).join(", ")}</span></div>
+          <div className="ui-kv"><span>{t("extras")}</span><span>{b.extras.map((e) => `${e.quantity}× ${e.extra.name}`).join(", ")}</span></div>
         )}
       </section>
 
       <section className="card pad ui-stack" style={{ gap: 8 }}>
-        <div className="ui-sec-t">Preis</div>
+        <div className="ui-sec-t">{t("price")}</div>
         {bd?.lines?.map((l, i) => (
           <div className="ui-kv" key={i}>
             <span>{l.quantity > 1 ? `${l.quantity}× ` : ""}{l.label}</span>
@@ -189,32 +181,42 @@ export default async function BookingPage({
           </div>
         ))}
         <div className="ui-kv tot">
-          <span>Gesamt{manual !== null ? " (manuell)" : ""}</span>
+          <span>{manual !== null ? t("totalManual") : ta("total")}</span>
           <span className="ui-price">{formatEuro(b.priceCents)} €</span>
         </div>
         <span className="ui-meta">
-          {b.paid ? `Bezahlt${b.paymentMethod ? ` (${PAY[b.paymentMethod]})` : ""}` : `Offen${b.paymentMethod ? ` · ${PAY[b.paymentMethod]}` : ""}`}
-          {" · "}Quelle: {SOURCE[b.source]}{b.externalRef ? ` (${b.externalRef})` : ""}
-          {b.coupon ? ` · Gutschein ${b.coupon.code}` : ""}
+          {b.paid
+            ? b.paymentMethod ? t("paidWith", { method: ta(`pay_${b.paymentMethod}`) }) : t("paidPlain")
+            : b.paymentMethod ? t("openWith", { method: ta(`pay_${b.paymentMethod}`) }) : t("openPlain")}
+          {" · "}{t("sourceLabel", { source: ta(`source_${b.source}`) })}{b.externalRef ? ` (${b.externalRef})` : ""}
+          {b.coupon ? ` · ${t("coupon", { code: b.coupon.code })}` : ""}
         </span>
         {b.channel && (
           <span className="ui-meta">
-            Kanal {b.channel.name}: Portalpreis brutto {formatEuro(b.priceCents)} € · Provision {formatEuro(b.commissionCents ?? 0)} € ·
-            netto {formatEuro(b.priceCents - (b.commissionCents ?? 0))} € (wird nicht mit unseren Preislisten neu berechnet)
+            {t("channelLine", {
+              name: b.channel.name,
+              gross: formatEuro(b.priceCents),
+              commission: formatEuro(b.commissionCents ?? 0),
+              net: formatEuro(b.priceCents - (b.commissionCents ?? 0)),
+            })}
           </span>
         )}
       </section>
 
       {isAdmin && (
         <section className="card pad ui-stack" style={{ gap: 8 }}>
-          <div className="ui-sec-t">Rechnung</div>
+          <div className="ui-sec-t">{t("invoice")}</div>
           {!b.brand.company || !b.brand.company.invoicePrefix ? (
             <div className="ui-banner">
-              ⚠ Keine Rechnung möglich: {!b.brand.company ? `${b.brand.name} ist keiner Firma zugeordnet` : `${b.brand.company.name} hat noch kein Rechnungskürzel`}.
-              Bitte unter <Link href="/admin/companies">Firmen</Link> ergänzen – danach entstehen Rechnungen automatisch.
+              ⚠ {t("noInvoicePossible", {
+                reason: !b.brand.company
+                  ? t("noCompany", { brand: b.brand.name })
+                  : t("noPrefix", { company: b.brand.company.name }),
+              })}{" "}
+              {t.rich("invoiceFix", { link: (c) => <Link href="/admin/companies">{c}</Link> })}
             </div>
           ) : (
-            invoices.length === 0 && <span className="ui-meta">Noch keine Rechnung. Sie wird automatisch erstellt, sobald die Buchung bezahlt ist, spätestens beim Check-out.</span>
+            invoices.length === 0 && <span className="ui-meta">{t("noInvoiceYet")}</span>
           )}
           {invoices.map((i) => {
             const st = invoiceStatus(i);
@@ -223,19 +225,19 @@ export default async function BookingPage({
               <div key={i.id} className="ui-kv">
                 <span>
                   <b>{i.number}</b> · {formatBerlin(i.issuedAt)}
-                  {i.originalInvoice ? ` · zu ${i.originalInvoice.number}` : ""}
+                  {i.originalInvoice ? ` · ${t("forInvoice", { number: i.originalInvoice.number })}` : ""}
                   {i.reason ? ` · ${i.reason}` : ""}
                 </span>
                 <span>
-                  <span className={`ui-chip ${chip}`}>{INVOICE_STATUS_LABEL[st]}</span>{" "}
+                  <span className={`ui-chip ${chip}`}>{t(`invStatus_${st}`)}</span>{" "}
                   <span className="ui-price">{formatEuro(i.grossCents)} €</span>{" "}
-                  <a className="btn soft sm" href={`/api/invoices/${i.id}/pdf`} target="_blank" rel="noopener">Ansehen</a>{" "}
+                  <a className="btn soft sm" href={`/api/invoices/${i.id}/pdf`} target="_blank" rel="noopener">{t("view")}</a>{" "}
                   <a className="btn soft sm" href={`/api/invoices/${i.id}/pdf?download=1`}>PDF</a>{" "}
                   <form action={sendInvoiceAction} style={{ display: "inline" }}>
                     <input type="hidden" name="invoiceId" value={i.id} />
-                    <button className="btn soft sm" type="submit">{i.sentAt ? "Erneut senden" : "Senden"}</button>
+                    <button className="btn soft sm" type="submit">{i.sentAt ? t("resend") : t("send")}</button>
                   </form>
-                  {i.sentAt && <span className="ui-meta"> · gesendet {formatBerlin(i.sentAt)}</span>}
+                  {i.sentAt && <span className="ui-meta"> · {t("sentAt", { date: formatBerlin(i.sentAt) })}</span>}
                 </span>
               </div>
             );
@@ -243,53 +245,52 @@ export default async function BookingPage({
           {!invoiceBlocked && (
             <form action={createInvoiceAction}>
               <input type="hidden" name="id" value={b.id} />
-              <button className="btn" type="submit">Rechnung jetzt erstellen</button>
+              <button className="btn" type="submit">{t("createInvoice")}</button>
             </form>
           )}
           {currentInvoice && (
             <details className="ui-details">
-              <summary>Rechnung {currentInvoice.number} stornieren</summary>
+              <summary>{t("stornoInvoice", { number: currentInvoice.number })}</summary>
               <form action={stornoInvoiceAction} className="ui-stack" style={{ paddingTop: 12 }}>
                 <input type="hidden" name="invoiceId" value={currentInvoice.id} />
-                <span className="ui-meta">
-                  Rechnungen werden nie gelöscht: es entsteht eine Stornorechnung mit eigener Nummer. Danach kann eine neue
-                  Rechnung erstellt werden (z. B. nach einer Adressänderung).
-                </span>
-                <Field text label="Grund" name="reason" required />
-                <div><button className="btn" type="submit">Stornorechnung erstellen</button></div>
+                <span className="ui-meta">{t("stornoNote")}</span>
+                <Field text label={t("reason")} name="reason" required />
+                <div><button className="btn" type="submit">{t("createStorno")}</button></div>
               </form>
             </details>
           )}
-          <span className="ui-meta">Alle Rechnungen: <Link href="/admin/invoices">Rechnungen</Link>.</span>
+          <span className="ui-meta">{t.rich("allInvoices", { link: (c) => <Link href="/admin/invoices">{c}</Link> })}</span>
         </section>
       )}
 
       {!cancelled && !b.channelId && (
         <section className="card pad ui-stack" style={{ gap: 8 }}>
-          <div className="ui-sec-t">Preisprüfung</div>
-          {calc && !calc.ok && <div className="ui-banner">⚠ Prüfung nicht möglich: {calc.error}</div>}
+          <div className="ui-sec-t">{t("priceCheck")}</div>
+          {calc && !calc.ok && <div className="ui-banner">⚠ {t("checkImpossible", { error: calc.error })}</div>}
           {calc?.ok && calcDiff && (
             <>
-              <span className="ui-meta">Berechnet mit der aktuellen Preisliste, Daten und Optionen dieser Buchung.</span>
-              <div className="ui-kv"><span>Neu berechnet</span><span className="ui-price">{formatEuro(calc.result.totalCents)} €</span></div>
-              <div className="ui-kv"><span>Gespeichert</span><span className="ui-price">{formatEuro(b.priceCents)} €</span></div>
+              <span className="ui-meta">{t("checkExplain")}</span>
+              <div className="ui-kv"><span>{t("recalculated")}</span><span className="ui-price">{formatEuro(calc.result.totalCents)} €</span></div>
+              <div className="ui-kv"><span>{t("stored")}</span><span className="ui-price">{formatEuro(b.priceCents)} €</span></div>
               {calcDiff.kind === "none" && manual === null ? (
-                <span className="ui-chip ok" style={{ alignSelf: "flex-start" }}>✓ Der Preis entspricht der Berechnung</span>
+                <span className="ui-chip ok" style={{ alignSelf: "flex-start" }}>{t("priceMatches")}</span>
               ) : (
                 <>
                   {calcDiff.kind !== "none" && (
                     <b>
-                      Differenz: {calcDiff.differenceCents > 0 ? "+" : ""}{formatEuro(calcDiff.differenceCents)} € (
-                      {calcDiff.kind === "extra_payment" ? "Nachzahlung" : "Erstattung"})
+                      {t("difference", {
+                        amount: `${calcDiff.differenceCents > 0 ? "+" : ""}${formatEuro(calcDiff.differenceCents)}`,
+                        kind: calcDiff.kind === "extra_payment" ? t("extraPayment") : t("refund"),
+                      })}
                     </b>
                   )}
                   {b.paid && calcDiff.kind !== "none" && (
-                    <span className="ui-meta">Die Buchung ist als bezahlt markiert – die Differenz muss nachkassiert bzw. erstattet werden.</span>
+                    <span className="ui-meta">{t("paidDiffNote")}</span>
                   )}
                   <form action={applyPriceAction}>
                     <input type="hidden" name="id" value={b.id} />
                     <button className="btn" type="submit">
-                      {manual !== null ? "Manuellen Preis verwerfen, berechneten übernehmen" : "Neuen Preis übernehmen"}
+                      {manual !== null ? t("applyCalculated") : t("applyNew")}
                     </button>
                   </form>
                 </>
@@ -301,89 +302,89 @@ export default async function BookingPage({
 
       {b.returnFlight && !cancelled && (
         <section className="card pad ui-stack" style={{ gap: 8 }}>
-          <div className="ui-sec-t">Flugstatus Rückflug</div>
+          <div className="ui-sec-t">{t("flightStatus")}</div>
           <div className="ui-kv">
-            <span className="ui-mono">{b.returnFlight}{fl?.origin ? ` · aus ${fl.origin}` : ""}</span>
+            <span className="ui-mono">{b.returnFlight}{fl?.origin ? ` · ${t("fromOrigin", { origin: fl.origin })}` : ""}</span>
             <span>
               {flLabel ? (
                 <span className={`ui-chip ${flLabel.tone === "ok" ? "ok" : flLabel.tone === "muted" ? "" : flLabel.tone}`}>{flLabel.text}</span>
               ) : fl?.error ? (
                 <span className="ui-chip warn">{fl.error}</span>
               ) : (
-                <span className="ui-meta">noch nicht geprüft</span>
+                <span className="ui-meta">{t("notChecked")}</span>
               )}
             </span>
           </div>
           {fl && (
             <span className="ui-meta">
-              Geprüft {formatBerlin(fl.checkedAt)}
-              {fl.scheduledAt ? ` · Plan ${formatBerlin(fl.scheduledAt)}` : ""}
-              {fl.expectedAt ? ` · erwartet ${formatBerlin(fl.expectedAt)}` : ""}
-              {fl.actualAt ? ` · gelandet ${formatBerlin(fl.actualAt)}` : ""} · {fl.calls} Abfragen
+              {t("checkedAt", { date: formatBerlin(fl.checkedAt) })}
+              {fl.scheduledAt ? ` · ${t("scheduledAt", { date: formatBerlin(fl.scheduledAt) })}` : ""}
+              {fl.expectedAt ? ` · ${t("expectedAt", { date: formatBerlin(fl.expectedAt) })}` : ""}
+              {fl.actualAt ? ` · ${t("landedAt", { date: formatBerlin(fl.actualAt) })}` : ""} · {t("calls", { n: fl.calls })}
             </span>
           )}
           {flightApiReady() ? (
             <form action={refreshFlightAction}>
               <input type="hidden" name="id" value={b.id} />
-              <button className="btn soft" type="submit">Flugstatus jetzt prüfen</button>
+              <button className="btn soft" type="submit">{t("checkFlightNow")}</button>
             </form>
           ) : (
-            <span className="ui-meta">Flugdaten nicht eingerichtet (AERODATABOX_API_KEY fehlt).</span>
+            <span className="ui-meta">{t("flightNotSetUp")}</span>
           )}
         </section>
       )}
 
       <section className="card pad ui-stack" style={{ gap: 8 }}>
-        <div className="ui-sec-t">Nachrichten an den Kunden</div>
-        <span className="ui-meta">WhatsApp: {b.whatsappOptInAt ? `ja, an ${b.whatsappPhone ?? "—"} (Zustimmung ${formatBerlin(b.whatsappOptInAt)})` : "keine Zustimmung"}</span>
+        <div className="ui-sec-t">{t("messages")}</div>
+        <span className="ui-meta">{b.whatsappOptInAt ? t("whatsappYes", { phone: b.whatsappPhone ?? "—", date: formatBerlin(b.whatsappOptInAt) }) : t("whatsappNo")}</span>
         {b.status === "confirmed" ? (
           <form action={sendConfirmationAction}>
             <input type="hidden" name="id" value={b.id} />
             <button className="btn" type="submit">
               {messages.some((m) => m.status === "sent" && (m.kind === "booking_confirmation" || m.kind === "booking_update"))
-                ? "Aktualisierte Bestätigung senden"
-                : "Buchungsbestätigung senden"}
+                ? t("sendUpdatedConfirmation")
+                : t("sendConfirmation")}
             </button>
           </form>
         ) : (
-          <span className="ui-meta">Eine Buchungsbestätigung gibt es nur für bestätigte Buchungen.</span>
+          <span className="ui-meta">{t("confirmationOnlyConfirmed")}</span>
         )}
         {b.handover && (
           <form action={sendHandoverAction}>
             <input type="hidden" name="id" value={b.id} />
-            <button className="btn soft" type="submit">{b.handover.emailedAt ? "Übergabeprotokoll erneut senden" : "Übergabeprotokoll senden"}</button>
+            <button className="btn soft" type="submit">{b.handover.emailedAt ? t("resendHandover") : t("sendHandover")}</button>
           </form>
         )}
-        {messages.length === 0 && <span className="ui-meta">Noch keine E-Mails.</span>}
+        {messages.length === 0 && <span className="ui-meta">{t("noEmails")}</span>}
         {messages.map((m) => (
           <div key={m.id} className="ui-kv">
             <span>
-              {MESSAGE_KIND[m.kind ?? ""] ?? m.kind} · {m.to}
+              {m.kind && MESSAGE_KINDS.has(m.kind) ? t(`kind_${m.kind}`) : m.kind} · {m.to}
               {m.error ? <span className="ui-meta"> · {m.error}</span> : null}
             </span>
             <span>
-              <span className={`ui-chip ${["sent", "delivered", "read"].includes(m.status) ? "ok" : m.status === "failed" ? "warn" : "amber"}`}>{MESSAGE_STATUS[m.status] ?? m.status}</span>{" "}
+              <span className={`ui-chip ${["sent", "delivered", "read"].includes(m.status) ? "ok" : m.status === "failed" ? "warn" : "amber"}`}>{MESSAGE_STATUSES.has(m.status) ? t(`msgStatus_${m.status}`) : m.status}</span>{" "}
               <span className="ui-meta">{formatBerlin(m.createdAt)}</span>
             </span>
           </div>
         ))}
-        <span className="ui-meta">Ob E-Mails wirklich an Kunden gehen, steuert der Versandmodus der Marke (Tarife &amp; Preise → Nachrichten).</span>
+        <span className="ui-meta">{t("sendModeNote")}</span>
       </section>
 
       <section className="card pad ui-stack" style={{ gap: 8 }}>
-        <div className="ui-sec-t">Notizen</div>
-        <div className="ui-kv"><span className="ui-meta">Kunde</span><span>{b.customerNote ?? "—"}</span></div>
-        <div className="ui-kv"><span className="ui-meta">Intern</span><span>{b.internalNote ?? "—"}</span></div>
+        <div className="ui-sec-t">{t("notes")}</div>
+        <div className="ui-kv"><span className="ui-meta">{t("noteCustomer")}</span><span>{b.customerNote ?? "—"}</span></div>
+        <div className="ui-kv"><span className="ui-meta">{t("noteInternal")}</span><span>{b.internalNote ?? "—"}</span></div>
       </section>
 
       {!cancelled && (
         <section className="card pad">
           <details className="ui-details">
-            <summary>Buchung bearbeiten</summary>
+            <summary>{t("edit")}</summary>
             <KeepForm action={updateBookingAction} className="ui-steps" style={{ paddingTop: 12 }}>
               <input type="hidden" name="id" value={b.id} />
               <label className="ui-field">
-                <span>Tarif</span>
+                <span>{t("rate")}</span>
                 <select className="ui-inp" name="rateId" defaultValue={b.rateId}>
                   {rates.map((r) => (
                     <option key={r.id} value={r.id}>{r.name}</option>
@@ -391,11 +392,8 @@ export default async function BookingPage({
                 </select>
               </label>
               <BookingFields seatsEnabled={seatsEnabled} extras={extras} v={v} />
-              <span className="ui-meta">
-                Der Preis ändert sich beim Speichern nicht automatisch – danach zeigt die Preisprüfung die Differenz.
-                Nur ein eingetragener manueller Preis wird sofort übernommen.
-              </span>
-              <div><button className="btn go" type="submit">Änderungen speichern</button></div>
+              <span className="ui-meta">{t("editNote")}</span>
+              <div><button className="btn go" type="submit">{t("saveChanges")}</button></div>
             </KeepForm>
           </details>
         </section>
@@ -404,29 +402,29 @@ export default async function BookingPage({
       {canCancel && (
         <section className="card pad">
           <details className="ui-details">
-            <summary>Buchung stornieren</summary>
+            <summary>{t("cancelBooking")}</summary>
             <form action={cancelBookingAction} className="ui-stack" style={{ paddingTop: 12 }}>
               <input type="hidden" name="id" value={b.id} />
               <span>
                 {policy.free
-                  ? `Kostenlose Stornierung möglich bis ${formatBerlin(policy.deadline)}.`
-                  : `Die Frist ist abgelaufen (${formatBerlin(policy.deadline)}): voller Preis, keine Erstattung.`}
+                  ? t("freeUntil", { date: formatBerlin(policy.deadline) })
+                  : t("deadlinePassed", { date: formatBerlin(policy.deadline) })}
               </span>
-              {!policy.free && <Check label="Kulanz: trotzdem kostenlos stornieren" name="waive" checked={false} />}
-              <Check label="Kunde per E-Mail informieren" name="notify" checked={true} />
-              <Field text label="Grund (optional)" name="reason" />
-              <div><button className="btn" type="submit">Jetzt stornieren</button></div>
+              {!policy.free && <Check label={t("waive")} name="waive" checked={false} />}
+              <Check label={t("notify")} name="notify" checked={true} />
+              <Field text label={t("reasonOptional")} name="reason" />
+              <div><button className="btn" type="submit">{t("cancelNow")}</button></div>
             </form>
           </details>
         </section>
       )}
 
       <section className="card pad ui-stack" style={{ gap: 8 }}>
-        <div className="ui-sec-t">Verlauf</div>
-        {b.activity.length === 0 && <span className="ui-meta">Noch keine Einträge.</span>}
+        <div className="ui-sec-t">{t("history")}</div>
+        {b.activity.length === 0 && <span className="ui-meta">{t("noHistory")}</span>}
         {b.activity.map((a) => {
           const changes = (a.changes ?? {}) as Record<string, { from: unknown; to: unknown }>;
-          const who = a.user?.name ?? (b.source === "WEBSITE" ? "Kunde (Website)" : "System");
+          const who = a.user?.name ?? (b.source === "WEBSITE" ? t("whoWebsite") : t("whoSystem"));
           return (
             <div key={a.id} className="ui-hist">
               <span className="ui-meta">{formatBerlin(a.createdAt)} · {who} · {a.action}</span>

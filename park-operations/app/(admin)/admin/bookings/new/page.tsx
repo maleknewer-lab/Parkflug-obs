@@ -4,7 +4,8 @@ import { createBookingAction } from "@/app/actions/bookings";
 import { allowedBrandIds, requireOffice } from "@/lib/booking/auth";
 import { formatPercentBp } from "@/lib/channels";
 import { db } from "@/lib/db";
-import { LOT_LABEL, Message, SERVICE_LABEL } from "../../rates/ui";
+import { getTranslations } from "next-intl/server";
+import { Message } from "../../rates/ui";
 import { BookingFields } from "../fields";
 import { KeepForm } from "../keep-form";
 
@@ -27,6 +28,8 @@ export default async function NewBookingPage({
   searchParams: Promise<{ rateId?: string; error?: string }>;
 }) {
   const me = await requireOffice();
+  const t = await getTranslations("adminBookingNew");
+  const ta = await getTranslations("admin");
   const sp = await searchParams;
   const allowed = await allowedBrandIds(me.id);
 
@@ -48,24 +51,24 @@ export default async function NewBookingPage({
       <div className="page">
         <div className="ui-ph">
           <div>
-            <Link href="/admin/bookings" className="ui-back">← Buchungen</Link>
-            <h1>Neue Buchung</h1>
-            <p>Zuerst den Tarif wählen.</p>
+            <Link href="/admin/bookings" className="ui-back">{t("backToBookings")}</Link>
+            <h1>{t("title")}</h1>
+            <p>{t("pickRateFirst")}</p>
           </div>
         </div>
         <Message error={sp.error} />
         <div className="card pad">
-          <div className="ui-step-h" style={{ counterReset: "step" }}>Tarif</div>
-          {rates.length === 0 && <div className="ui-meta">Keine aktiven Tarife mit Preisen vorhanden.</div>}
+          <div className="ui-step-h" style={{ counterReset: "step" }}>{t("rate")}</div>
+          {rates.length === 0 && <div className="ui-meta">{t("noRates")}</div>}
           <div className="ui-ratecards">
             {rates.map((r) => (
               <Link key={r.id} href={`/admin/bookings/new?rateId=${r.id}`} className="ui-ratecard">
                 <span className="ic"><RateIcon service={r.service} /></span>
                 <span>
                   <b>{r.name}</b>
-                  <span className="sub">{r.brand.name} · {SERVICE_LABEL[r.service]} · {LOT_LABEL[r.lotType]}</span>
+                  <span className="sub">{r.brand.name} · {ta(`service_${r.service}`)} · {ta(`lot_${r.lotType}`)}</span>
                 </span>
-                <span className="ui-meta">Wählen →</span>
+                <span className="ui-meta">{t("choose")}</span>
               </Link>
             ))}
           </div>
@@ -90,9 +93,9 @@ export default async function NewBookingPage({
     <div className="page">
       <div className="ui-ph">
         <div>
-          <Link href="/admin/bookings/new" className="ui-back">← Anderen Tarif wählen</Link>
-          <h1>Neue Buchung</h1>
-          <p>{rate.brand.name} · {rate.name} · {SERVICE_LABEL[rate.service]} · {LOT_LABEL[rate.lotType]}</p>
+          <Link href="/admin/bookings/new" className="ui-back">{t("otherRate")}</Link>
+          <h1>{t("title")}</h1>
+          <p>{rate.brand.name} · {rate.name} · {ta(`service_${rate.service}`)} · {ta(`lot_${rate.lotType}`)}</p>
         </div>
       </div>
 
@@ -106,8 +109,8 @@ export default async function NewBookingPage({
           channels={channels.map((c) => ({ id: c.id, name: c.name, commissionPct: formatPercentBp(c.commissionBp), paidToPortal: c.paidToPortal }))}
         />
         <div className="ui-btn-row">
-          <button className="btn go" type="submit">Buchung anlegen</button>
-          <Link className="btn soft" href="/admin/bookings">Abbrechen</Link>
+          <button className="btn go" type="submit">{t("create")}</button>
+          <Link className="btn soft" href="/admin/bookings">{ta("cancel")}</Link>
         </div>
       </KeepForm>
     </div>

@@ -1,7 +1,8 @@
 import Link from "next/link";
+import { getTranslations } from "next-intl/server";
 import { campaignAction, saveCouponAction, stopCampaignAction } from "@/app/actions/marketing";
 import { db } from "@/lib/db";
-import { AUDIENCE_LABEL, DEFAULT_BODY, DEFAULT_SUBJECT, fillOffer, PLACEHOLDERS, type Audience } from "@/lib/marketing";
+import { DEFAULT_BODY, DEFAULT_SUBJECT, fillOffer, PLACEHOLDERS, type Audience } from "@/lib/marketing";
 import { audienceFor, offerValues } from "@/lib/marketing-server";
 import { dateColumnKey, toBerlinLocalInput } from "@/lib/pricing";
 import { requireRole } from "@/lib/session";
@@ -14,20 +15,18 @@ export const dynamic = "force-dynamic";
 const deKey = (d: Date | null) => (d ? dateColumnKey(d).split("-").reverse().join(".") : "");
 const deBerlin = (d: Date | null) => (d ? toBerlinLocalInput(d).slice(0, 10).split("-").reverse().join(".") : "");
 const inputDay = (d: Date | null, berlin: boolean) => (d ? (berlin ? toBerlinLocalInput(d).slice(0, 10) : dateColumnKey(d)) : "");
-const STATUS: Record<string, [string, string]> = {
-  queued: ["wartet", "info"],
-  sending: ["wird gesendet", "amber"],
-  done: ["gesendet", "ok"],
-  cancelled: ["gestoppt", "warn"],
-};
+const STATUS: Record<string, string> = { queued: "info", sending: "amber", done: "ok", cancelled: "warn" };
+const AUDIENCES = ["all", "returning", "inactive"] as const;
 
 export default async function MarketingPage({ searchParams }: { searchParams: Promise<{ brand?: string; saved?: string; error?: string }> }) {
   await requireRole("admin");
+  const [t, ta] = await Promise.all([getTranslations("adminMarketing"), getTranslations("admin")]);
+  const audLabel = (a: string) => ((AUDIENCES as readonly string[]).includes(a) ? t(`audience_${a}`) : a);
   const sp = await searchParams;
   const now = new Date();
   const brands = await db.brand.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } });
   const b = brands.find((x) => x.id === sp.brand) ?? brands[0];
-  if (!b) return <div className="page"><div className="card pad">Noch keine Marke angelegt.</div></div>;
+  if (!b) return <div className="page"><div className="card pad">{t("noBrand")}</div></div>;
 
   const [aud, coupons, campaigns] = await Promise.all([
     audienceFor(b.id, "all", 6, now),
@@ -60,80 +59,81 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
     <div className="page">
       <div className="ui-ph">
         <div>
-          <h1>Angebote senden</h1>
-          <p>Ein Angebot je Zeitraum: Rabatt-Code für die Reise in diesem Zeitraum, per E-Mail an Ihre Kunden.</p>
+          <h1>{t("title")}</h1>
+          <p>{t("subtitle")}</p>
         </div>
       </div>
       <Message saved={sp.saved} error={sp.error} />
 
       {brands.length > 1 && (
-        <nav className="ui-seg" aria-label="Marke wählen">
+        <nav className="ui-seg" aria-label={t("pickBrand")}>
           {brands.map((x) => <Link key={x.id} href={`/admin/marketing?brand=${x.id}`} className={x.id === b.id ? "on" : ""}>{x.name}</Link>)}
         </nav>
       )}
 
       <div className="kpis">
-        <div className="card kpi"><span className="l">Kunden gesamt</span><span className="v num">{aud.total}</span><span className="s">mit Buchung bei {b.name}</span></div>
-        <div className="card kpi hero"><span className="l">E-Mail erlaubt</span><span className="v num">{aud.recipients.length}</span><span className="s">Website-Kunden, nicht abgemeldet</span></div>
-        <div className="card kpi"><span className="l">Ohne Hinweis</span><span className="v num">{aud.noNotice}</span><span className="s">nur Telefon/Partner-Buchungen</span></div>
-        <div className="card kpi"><span className="l">Abgemeldet</span><span className="v num">{aud.optOut}</span><span className="s">bekommen keine Werbung</span></div>
+        <div className="card kpi"><span className="l">{t("kpiCustomers")}</span><span className="v num">{aud.total}</span><span className="s">{t("kpiCustomersSub", { brand: b.name })}</span></div>
+        <div className="card kpi hero"><span className="l">{t("kpiAllowed")}</span><span className="v num">{aud.recipients.length}</span><span className="s">{t("kpiAllowedSub")}</span></div>
+        <div className="card kpi"><span className="l">{t("kpiNoNotice")}</span><span className="v num">{aud.noNotice}</span><span className="s">{t("kpiNoNoticeSub")}</span></div>
+        <div className="card kpi"><span className="l">{t("kpiOptOut")}</span><span className="v num">{aud.optOut}</span><span className="s">{t("kpiOptOutSub")}</span></div>
       </div>
 
       <form action={campaignAction} className="card pad ui-stack">
         <input type="hidden" name="brandId" value={b.id} />
         {keep}
-        <div className="ui-sec-t" style={{ marginBottom: 0 }}>Neue Aktion (Angebot für einen Zeitraum)</div>
+        <div className="ui-sec-t" style={{ marginBottom: 0 }}>{t("newCampaign")}</div>
         <div className="ui-kgrid">
-          <label className="ui-field"><span>Name der Aktion</span><input className="ui-inp" name="name" required maxLength={40} placeholder="z. B. Sommer 2027" /></label>
-          <label className="ui-field"><span>Rabatt (%)</span><input className="ui-inp ui-mono" name="pct" defaultValue="10" inputMode="numeric" required /></label>
-          <label className="ui-field"><span>Reisezeitraum von (Anreise)</span><input className="ui-inp" type="date" name="arrivalFrom" /></label>
-          <label className="ui-field"><span>Reisezeitraum bis</span><input className="ui-inp" type="date" name="arrivalTo" /></label>
-          <label className="ui-field"><span>Code buchbar bis</span><input className="ui-inp" type="date" name="validUntil" required /></label>
-          <label className="ui-field"><span>Max. Einlösungen (leer = unbegrenzt)</span><input className="ui-inp ui-mono" name="maxUses" inputMode="numeric" /></label>
-          <label className="ui-field"><span>Empfänger</span>
+          <label className="ui-field"><span>{t("campaignName")}</span><input className="ui-inp" name="name" required maxLength={40} placeholder={t("campaignNamePh")} /></label>
+          <label className="ui-field"><span>{t("discountPct")}</span><input className="ui-inp ui-mono" name="pct" defaultValue="10" inputMode="numeric" required /></label>
+          <label className="ui-field"><span>{t("travelFrom")}</span><input className="ui-inp" type="date" name="arrivalFrom" /></label>
+          <label className="ui-field"><span>{t("travelTo")}</span><input className="ui-inp" type="date" name="arrivalTo" /></label>
+          <label className="ui-field"><span>{t("codeUntil")}</span><input className="ui-inp" type="date" name="validUntil" required /></label>
+          <label className="ui-field"><span>{t("maxUsesEmpty")}</span><input className="ui-inp ui-mono" name="maxUses" inputMode="numeric" /></label>
+          <label className="ui-field"><span>{t("recipients")}</span>
             <select className="ui-inp" name="audience" defaultValue="all">
-              {audiences.map(([a, n]) => <option key={a} value={a}>{AUDIENCE_LABEL[a]}{a === "inactive" ? " (Monate rechts)" : ""} · {n}</option>)}
+              {audiences.map(([a, n]) => <option key={a} value={a}>{audLabel(a)}{a === "inactive" ? t("monthsRight") : ""} · {n}</option>)}
             </select>
           </label>
-          <label className="ui-field"><span>Lange nicht gebucht: seit Monaten</span><input className="ui-inp ui-mono" name="inactiveMonths" defaultValue="6" inputMode="numeric" /></label>
+          <label className="ui-field"><span>{t("inactiveMonths")}</span><input className="ui-inp ui-mono" name="inactiveMonths" defaultValue="6" inputMode="numeric" /></label>
         </div>
-        <label className="ui-field"><span>Betreff</span><input className="ui-inp" name="subject" defaultValue={DEFAULT_SUBJECT} required maxLength={120} /></label>
-        <label className="ui-field"><span>Text</span><textarea className="ui-inp" name="body" rows={7} defaultValue={DEFAULT_BODY} required /></label>
-        <span className="ui-meta">Platzhalter: {PLACEHOLDERS.join(" ")} · Der Code wird automatisch angelegt. Jede E-Mail enthält „Jetzt buchen“ und den Abmeldelink. Gesendet wird nur an Website-Kunden, die nicht widersprochen haben (UWG § 7 Abs. 3); im Testmodus der Marke nur an die Testempfänger.</span>
+        <label className="ui-field"><span>{t("subject")}</span><input className="ui-inp" name="subject" defaultValue={DEFAULT_SUBJECT} required maxLength={120} /></label>
+        <label className="ui-field"><span>{t("body")}</span><textarea className="ui-inp" name="body" rows={7} defaultValue={DEFAULT_BODY} required /></label>
+        <span className="ui-meta">{t("placeholderHint", { list: PLACEHOLDERS.join(" ") })}</span>
         <details className="ui-details">
-          <summary>Vorschau (Beispiel)</summary>
+          <summary>{t("preview")}</summary>
           <div className="ui-preview">
             <b>{fillOffer(DEFAULT_SUBJECT, example)}</b>
             <p>{fillOffer(DEFAULT_BODY, example)}</p>
             <span className="ui-meta">[Jetzt buchen] · Keine Angebote mehr? Abmelden</span>
           </div>
         </details>
-        <label className="ui-check"><input type="checkbox" name="confirm" /><span>Text, Rabatt und Empfänger geprüft – jetzt senden</span></label>
+        <label className="ui-check"><input type="checkbox" name="confirm" /><span>{t("confirm")}</span></label>
         <div className="ui-btn-row">
-          <button className="btn" type="submit" name="intent" value="send">Aktion anlegen &amp; senden</button>
-          <button className="btn soft" type="submit" name="intent" value="test">Test an mich</button>
+          <button className="btn" type="submit" name="intent" value="send">{t("createSend")}</button>
+          <button className="btn soft" type="submit" name="intent" value="test">{t("testToMe")}</button>
         </div>
       </form>
 
       <section className="card pad ui-stack">
-        <div className="ui-sec-t" style={{ marginBottom: 0 }}>Gesendete Aktionen</div>
-        {campaigns.length === 0 && <span className="ui-meta">Noch keine Aktion gesendet.</span>}
+        <div className="ui-sec-t" style={{ marginBottom: 0 }}>{t("sentCampaigns")}</div>
+        {campaigns.length === 0 && <span className="ui-meta">{t("noCampaigns")}</span>}
         {campaigns.map((c) => {
-          const [label, tone] = STATUS[c.status] ?? [c.status, ""];
+          const tone = STATUS[c.status] ?? "";
+          const label = c.status in STATUS ? t(`status_${c.status}`) : c.status;
           return (
             <form key={c.id} action={stopCampaignAction} className="ui-kv">
               <input type="hidden" name="id" value={c.id} />
               {keep}
               <span>
                 <b>{c.name}</b> · <span className="ui-code">{c.coupon.code}</span> · {c.coupon.value} %
-                <span className="ui-meta"> · {AUDIENCE_LABEL[c.audience as Audience] ?? c.audience} · angelegt {deBerlin(c.createdAt)}</span>
+                <span className="ui-meta"> · {audLabel(c.audience)} · {t("createdOn", { date: deBerlin(c.createdAt) })}</span>
                 <div className="ui-meta">
-                  {stat(c.id, "sent")} gesendet · {stat(c.id, "skipped")} übersprungen (Testmodus) · {stat(c.id, "failed")} Fehler · geplant {c.recipients} · eingelöst {c.coupon._count.bookings}
+                  {t("campaignStats", { sent: stat(c.id, "sent"), skipped: stat(c.id, "skipped"), failed: stat(c.id, "failed"), planned: c.recipients, used: c.coupon._count.bookings })}
                 </div>
               </span>
               <span className="ui-btn-row">
                 <span className={`ui-chip ${tone}`}>{label}</span>
-                {["queued", "sending"].includes(c.status) && <button className="btn soft sm" type="submit">Stoppen</button>}
+                {["queued", "sending"].includes(c.status) && <button className="btn soft sm" type="submit">{t("stop")}</button>}
               </span>
             </form>
           );
@@ -141,8 +141,8 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
       </section>
 
       <section className="card pad ui-stack">
-        <div className="ui-sec-t" style={{ marginBottom: 0 }}>Gutscheine ({coupons.length})</div>
-        <span className="ui-meta">Rabatt in %, gilt auf den ganzen Preis (nicht mit dem Stammkunden-Rabatt kombinierbar, der größere gewinnt). Reisezeitraum = erlaubte Anreisetage; Einlösungen zählen nicht stornierte Buchungen.</span>
+        <div className="ui-sec-t" style={{ marginBottom: 0 }}>{t("coupons", { n: coupons.length })}</div>
+        <span className="ui-meta">{t("couponsHint")}</span>
         {coupons.map((c) => {
           const expired = c.validUntil !== null && c.validUntil < now;
           const full = c.maxUses !== null && c._count.bookings >= c.maxUses;
@@ -151,44 +151,44 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
               <summary>
                 <span className="ui-code">{c.code}</span>&nbsp;· {c.kind === "PERCENT" ? `${c.value} %` : `${(c.value / 100).toFixed(2).replace(".", ",")} €`}
                 <span className="ui-meta">
-                  &nbsp;· {c.brandId ? b.name : "alle Marken"}
-                  {c.arrivalFrom || c.arrivalTo ? ` · Reise ${deKey(c.arrivalFrom) || "…"} – ${deKey(c.arrivalTo) || "…"}` : ""}
-                  {c.validUntil ? ` · bis ${deBerlin(c.validUntil)}` : ""}
-                  {` · ${c._count.bookings}${c.maxUses !== null ? `/${c.maxUses}` : ""} eingelöst`}
+                  &nbsp;· {c.brandId ? b.name : t("allBrandsLower")}
+                  {c.arrivalFrom || c.arrivalTo ? t("travelRange", { from: deKey(c.arrivalFrom) || "…", to: deKey(c.arrivalTo) || "…" }) : ""}
+                  {c.validUntil ? t("until", { date: deBerlin(c.validUntil) }) : ""}
+                  {t("redeemed", { count: `${c._count.bookings}${c.maxUses !== null ? `/${c.maxUses}` : ""}` })}
                 </span>
-                &nbsp;<span className={`ui-chip ${!c.active || expired || full ? "warn" : "ok"}`}>{!c.active ? "aus" : expired ? "abgelaufen" : full ? "aufgebraucht" : "aktiv"}</span>
+                &nbsp;<span className={`ui-chip ${!c.active || expired || full ? "warn" : "ok"}`}>{!c.active ? t("chipOff") : expired ? t("chipExpired") : full ? t("chipUsedUp") : ta("active")}</span>
               </summary>
               <form action={saveCouponAction} className="ui-kgrid" style={{ paddingTop: 8 }}>
                 <input type="hidden" name="id" value={c.id} />
                 <input type="hidden" name="brandId" value={c.brandId ?? ""} />
                 {keep}
-                <label className="ui-field"><span>Rabatt (%)</span><input className="ui-inp ui-mono" name="pct" defaultValue={c.value} inputMode="numeric" /></label>
-                <label className="ui-field"><span>Reise von</span><input className="ui-inp" type="date" name="arrivalFrom" defaultValue={inputDay(c.arrivalFrom, false)} /></label>
-                <label className="ui-field"><span>Reise bis</span><input className="ui-inp" type="date" name="arrivalTo" defaultValue={inputDay(c.arrivalTo, false)} /></label>
-                <label className="ui-field"><span>Gültig ab</span><input className="ui-inp" type="date" name="validFrom" defaultValue={inputDay(c.validFrom, true)} /></label>
-                <label className="ui-field"><span>Buchbar bis</span><input className="ui-inp" type="date" name="validUntil" defaultValue={inputDay(c.validUntil, true)} /></label>
-                <label className="ui-field"><span>Max. Einlösungen</span><input className="ui-inp ui-mono" name="maxUses" defaultValue={c.maxUses ?? ""} placeholder="unbegrenzt" inputMode="numeric" /></label>
-                <label className="ui-check"><input type="checkbox" name="active" defaultChecked={c.active} /><span>aktiv</span></label>
-                <div><button className="btn soft sm" type="submit">Speichern</button></div>
+                <label className="ui-field"><span>{t("discountPct")}</span><input className="ui-inp ui-mono" name="pct" defaultValue={c.value} inputMode="numeric" /></label>
+                <label className="ui-field"><span>{t("tripFrom")}</span><input className="ui-inp" type="date" name="arrivalFrom" defaultValue={inputDay(c.arrivalFrom, false)} /></label>
+                <label className="ui-field"><span>{t("tripTo")}</span><input className="ui-inp" type="date" name="arrivalTo" defaultValue={inputDay(c.arrivalTo, false)} /></label>
+                <label className="ui-field"><span>{t("validFrom")}</span><input className="ui-inp" type="date" name="validFrom" defaultValue={inputDay(c.validFrom, true)} /></label>
+                <label className="ui-field"><span>{t("bookableUntil")}</span><input className="ui-inp" type="date" name="validUntil" defaultValue={inputDay(c.validUntil, true)} /></label>
+                <label className="ui-field"><span>{t("maxUses")}</span><input className="ui-inp ui-mono" name="maxUses" defaultValue={c.maxUses ?? ""} placeholder={t("unlimited")} inputMode="numeric" /></label>
+                <label className="ui-check"><input type="checkbox" name="active" defaultChecked={c.active} /><span>{ta("active")}</span></label>
+                <div><button className="btn soft sm" type="submit">{ta("save")}</button></div>
               </form>
             </details>
           );
         })}
         <form action={saveCouponAction} className="ui-kgrid" style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}>
           {keep}
-          <label className="ui-field"><span>Neuer Code</span><input className="ui-inp ui-mono" name="code" required placeholder="z. B. WINTER15" /></label>
-          <label className="ui-field"><span>Marke</span>
+          <label className="ui-field"><span>{t("newCode")}</span><input className="ui-inp ui-mono" name="code" required placeholder={t("newCodePh")} /></label>
+          <label className="ui-field"><span>{ta("brand")}</span>
             <select className="ui-inp" name="brandId" defaultValue={b.id}>
               <option value={b.id}>{b.name}</option>
-              <option value="">Alle Marken</option>
+              <option value="">{ta("allBrands")}</option>
             </select>
           </label>
-          <label className="ui-field"><span>Rabatt (%)</span><input className="ui-inp ui-mono" name="pct" required inputMode="numeric" /></label>
-          <label className="ui-field"><span>Reise von</span><input className="ui-inp" type="date" name="arrivalFrom" /></label>
-          <label className="ui-field"><span>Reise bis</span><input className="ui-inp" type="date" name="arrivalTo" /></label>
-          <label className="ui-field"><span>Buchbar bis</span><input className="ui-inp" type="date" name="validUntil" /></label>
-          <label className="ui-field"><span>Max. Einlösungen</span><input className="ui-inp ui-mono" name="maxUses" placeholder="unbegrenzt" inputMode="numeric" /></label>
-          <div><button className="btn" type="submit">Gutschein anlegen</button></div>
+          <label className="ui-field"><span>{t("discountPct")}</span><input className="ui-inp ui-mono" name="pct" required inputMode="numeric" /></label>
+          <label className="ui-field"><span>{t("tripFrom")}</span><input className="ui-inp" type="date" name="arrivalFrom" /></label>
+          <label className="ui-field"><span>{t("tripTo")}</span><input className="ui-inp" type="date" name="arrivalTo" /></label>
+          <label className="ui-field"><span>{t("bookableUntil")}</span><input className="ui-inp" type="date" name="validUntil" /></label>
+          <label className="ui-field"><span>{t("maxUses")}</span><input className="ui-inp ui-mono" name="maxUses" placeholder={t("unlimited")} inputMode="numeric" /></label>
+          <div><button className="btn" type="submit">{t("createCoupon")}</button></div>
         </form>
       </section>
     </div>

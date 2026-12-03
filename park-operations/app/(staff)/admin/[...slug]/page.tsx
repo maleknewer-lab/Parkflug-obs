@@ -1,13 +1,14 @@
 import { notFound } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import { ComingSoon } from "@/components/coming-soon";
 import { NAV_ITEMS } from "@/lib/permissions";
 import { requirePath } from "@/lib/session";
 
-const PHASE: Record<string, string> = {
-  uebersicht: "Phase 4", transfers: "Phase 4", kasse: "Phase 4",
-  buchungen: "Phase 2", kunden: "Phase 2", tarife: "Phase 2",
-  rechnungen: "Phase 5", auswertung: "Phase 5",
-  belegung: "Phase 7", marketing: "Phase 7", mitarbeiter: "Phase 4",
+const PHASE: Record<string, number> = {
+  uebersicht: 4, transfers: 4, kasse: 4,
+  buchungen: 2, kunden: 2, tarife: 2,
+  rechnungen: 5, auswertung: 5,
+  belegung: 7, marketing: 7, mitarbeiter: 4,
 };
 
 // Placeholder for admin pages that are built in later phases. The permission check is already real.
@@ -18,5 +19,7 @@ export default async function AdminPlaceholder({ params }: { params: Promise<{ s
 
   const item = NAV_ITEMS.find((i) => path === i.href || path.startsWith(i.href + "/"));
   if (!item) notFound();
-  return <ComingSoon title={item.label} phase={`${PHASE[item.key] ?? "Später"}`} />;
+  const t = await getTranslations();
+  const phase = PHASE[item.key];
+  return <ComingSoon title={t(`nav.${item.key}`)} phase={phase ? t("comingSoon.phase", { n: phase }) : t("comingSoon.later")} />;
 }

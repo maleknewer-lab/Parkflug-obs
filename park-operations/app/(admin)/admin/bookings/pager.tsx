@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 
 // Previous / next links that keep all current filters. Server component.
 export function Pager(props: {
@@ -8,6 +9,7 @@ export function Pager(props: {
   total: number;
   pageSize: number;
 }) {
+  const t = useTranslations("adminBookings");
   const pages = Math.max(1, Math.ceil(props.total / props.pageSize));
   const href = (page: number) => {
     const qs = new URLSearchParams();
@@ -19,9 +21,9 @@ export function Pager(props: {
   if (pages <= 1) return null;
   return (
     <div className="ui-pager">
-      {props.page > 1 ? <Link className="btn soft" href={href(props.page - 1)}>← Zurück</Link> : <span />}
-      <span className="ui-meta">Seite {props.page} von {pages}</span>
-      {props.page < pages ? <Link className="btn soft" href={href(props.page + 1)}>Weiter →</Link> : <span />}
+      {props.page > 1 ? <Link className="btn soft" href={href(props.page - 1)}>{t("pagerPrev")}</Link> : <span />}
+      <span className="ui-meta">{t("pageOf", { page: props.page, pages })}</span>
+      {props.page < pages ? <Link className="btn soft" href={href(props.page + 1)}>{t("pagerNext")}</Link> : <span />}
     </div>
   );
 }

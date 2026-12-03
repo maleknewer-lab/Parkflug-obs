@@ -12,6 +12,7 @@ import { Pager } from "../bookings/pager";
 import { mergeCustomerAction } from "@/app/actions/customers";
 import { duplicateGroups } from "@/lib/booking/duplicates";
 import { Message } from "../rates/ui";
+import { getTranslations } from "next-intl/server";
 
 // Customers list (admin + dispo), laid out like the prototype: header, search, one table.
 // Customers with several bookings are flagged "Stammkunde".
@@ -21,6 +22,8 @@ export default async function CustomersPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const me = await requireOffice();
+  const t = await getTranslations("adminCustomers");
+  const ta = await getTranslations("admin");
   const sp = await searchParams;
   const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)?.trim() ?? "";
   const q = first(sp.q).slice(0, 100);
@@ -59,8 +62,8 @@ export default async function CustomersPage({
     <div className="page">
       <div className="ui-ph">
         <div>
-          <h1>Kunden</h1>
-          <p>{total} {total === 1 ? "Kunde" : "Kunden"}</p>
+          <h1>{t("title")}</h1>
+          <p>{t("count", { n: total })}</p>
         </div>
       </div>
 
@@ -68,7 +71,7 @@ export default async function CustomersPage({
 
       {dups.length > 0 && (
         <section className="card pad ui-stack" style={{ gap: 8 }}>
-          <div className="ui-sec-t">Mögliche doppelte Kunden (gleiche Telefonnummer)</div>
+          <div className="ui-sec-t">{t("duplicates")}</div>
           {dups.map((g) => (
             <div key={g[0].id} className="ui-stack" style={{ gap: 4 }}>
               {g.slice(1).map((c) => (
@@ -76,40 +79,40 @@ export default async function CustomersPage({
                   <input type="hidden" name="from" value={c.id} />
                   <input type="hidden" name="into" value={g[0].id} />
                   <span>
-                    <b>{c.firstName} {c.lastName}</b> <span className="ui-meta">{c.email} · {c.bookings} Buchungen</span> →{" "}
+                    <b>{c.firstName} {c.lastName}</b> <span className="ui-meta">{c.email} · {t("bookingsCount", { n: c.bookings })}</span> →{" "}
                     <b>{g[0].firstName} {g[0].lastName}</b> <span className="ui-meta">{g[0].email} · {g[0].phone}</span>
                   </span>
-                  <button className="btn soft sm" type="submit">Zusammenführen</button>
+                  <button className="btn soft sm" type="submit">{t("merge")}</button>
                 </form>
               ))}
             </div>
           ))}
-          <span className="ui-meta">Die Buchungen wandern zum älteren Kunden, der doppelte Eintrag wird gelöscht. Rechnungen bleiben unverändert.</span>
+          <span className="ui-meta">{t("mergeNote")}</span>
         </section>
       )}
 
       <form method="get" className="ui-bar">
-        <input className="ui-inp ui-search" type="search" name="q" defaultValue={q} aria-label="Kundensuche"
-          placeholder="Suchen: Name, E-Mail, Telefon, Firma" />
-        <button className="btn" type="submit">Suchen</button>
-        <Link className="btn soft" href="/admin/customers">Zurücksetzen</Link>
+        <input className="ui-inp ui-search" type="search" name="q" defaultValue={q} aria-label={t("searchLabel")}
+          placeholder={t("searchPlaceholder")} />
+        <button className="btn" type="submit">{ta("search")}</button>
+        <Link className="btn soft" href="/admin/customers">{t("reset")}</Link>
       </form>
 
       <div className="card ui-scroll">
         <table className="ui-tbl">
           <thead>
             <tr>
-              <th>Kunde</th>
-              <th>Telefon</th>
-              <th>Kennzeichen</th>
-              <th>Buchungen</th>
-              <th>Werbung</th>
+              <th>{t("colCustomer")}</th>
+              <th>{t("colPhone")}</th>
+              <th>{t("colPlate")}</th>
+              <th>{t("colBookings")}</th>
+              <th>{t("colMarketing")}</th>
               <th className="r"> </th>
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 && (
-              <tr><td colSpan={6} className="ui-meta" style={{ padding: 18 }}>Keine Kunden gefunden.</td></tr>
+              <tr><td colSpan={6} className="ui-meta" style={{ padding: 18 }}>{t("empty")}</td></tr>
             )}
             {rows.map((c) => {
               const n = c._count.bookings;
@@ -125,16 +128,16 @@ export default async function CustomersPage({
                   <td>{last ? <span className="ui-plate">{last.plate}</span> : "—"}</td>
                   <td>
                     {n}
-                    {returning && <> <span className="ui-chip info">Stammkunde</span></>}
-                    {last && <div className="ui-meta">zuletzt {formatBerlin(last.arrivalAt)}</div>}
+                    {returning && <> <span className="ui-chip info">{t("returning")}</span></>}
+                    {last && <div className="ui-meta">{t("lastAt", { date: formatBerlin(last.arrivalAt) })}</div>}
                   </td>
                   <td>
                     <span className="ui-chips" style={{ marginTop: 0 }}>
-                      {c.emailOptOutAt ? <span className="ui-chip warn">abgemeldet</span> : <span className="ui-chip ok">E-Mail</span>}
-                      {c.smsOptInAt && !c.smsOptOutAt && <span className="ui-chip ok">SMS</span>}
+                      {c.emailOptOutAt ? <span className="ui-chip warn">{t("optedOut")}</span> : <span className="ui-chip ok">{t("chipEmail")}</span>}
+                      {c.smsOptInAt && !c.smsOptOutAt && <span className="ui-chip ok">{t("chipSms")}</span>}
                     </span>
                   </td>
-                  <td className="r"><Link className="btn soft sm" href={`/admin/bookings?customer=${c.id}`}>Buchungen →</Link></td>
+                  <td className="r"><Link className="btn soft sm" href={`/admin/bookings?customer=${c.id}`}>{t("bookingsLink")}</Link></td>
                 </tr>
               );
             })}

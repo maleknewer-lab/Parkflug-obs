@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { allowedBrandIds } from "@/lib/booking/auth";
 import { formatPercentBp } from "@/lib/channels";
@@ -12,11 +13,7 @@ import { requireRole } from "@/lib/session";
 // net, to check the portal's invoice. Cancelled bookings are listed but not counted. CSV via the API route.
 export const dynamic = "force-dynamic";
 
-const STATUS: Record<string, [string, string]> = {
-  confirmed: ["bestätigt", "ok"],
-  unconfirmed: ["unbestätigt", "amber"],
-  cancelled: ["storniert", "warn"],
-};
+const STATUS_TONE: Record<string, string> = { confirmed: "ok", unconfirmed: "amber", cancelled: "warn" };
 
 export default async function ChannelStatementPage({
   params,
@@ -26,6 +23,7 @@ export default async function ChannelStatementPage({
   searchParams: Promise<{ month?: string }>;
 }) {
   const me = await requireRole("admin");
+  const [t, tr] = await Promise.all([getTranslations("adminChannels"), getTranslations()]);
   const { id } = await params;
   const sp = await searchParams;
   const now = currentMonth(new Date());
@@ -38,35 +36,35 @@ export default async function ChannelStatementPage({
     <div className="page">
       <div className="ui-ph">
         <div>
-          <Link href={`/admin/channels?brand=${channel.brandId}`} className="ui-back">← Kanäle</Link>
-          <h1>Abrechnung {channel.name}</h1>
-          <p>{channel.brand.name} · {monthLabel(month)} · nach Anreisetag · Provision {formatPercentBp(channel.commissionBp)} % (oder pro Buchung eingetragen)</p>
+          <Link href={`/admin/channels?brand=${channel.brandId}`} className="ui-back">← {tr("nav.kanaele")}</Link>
+          <h1>{t("statementTitle", { name: channel.name })}</h1>
+          <p>{channel.brand.name} · {monthLabel(month)} · {t("statementSub", { pct: formatPercentBp(channel.commissionBp) })}</p>
         </div>
-        <a className="btn" href={`/api/channels/${channel.id}/statement?month=${month}`}>CSV herunterladen</a>
+        <a className="btn" href={`/api/channels/${channel.id}/statement?month=${month}`}>{t("downloadCsv")}</a>
       </div>
 
       <form method="get" className="ui-bar">
-        <select className="ui-inp" name="month" defaultValue={month} aria-label="Monat" style={{ width: "auto" }}>
+        <select className="ui-inp" name="month" defaultValue={month} aria-label={t("month")} style={{ width: "auto" }}>
           {recentMonths(now, 24).map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
         </select>
-        <button className="btn soft" type="submit">Anzeigen</button>
+        <button className="btn soft" type="submit">{t("show")}</button>
       </form>
 
       <div className="kpis">
         <div className="card kpi hero">
-          <span className="l">Brutto (Portalpreise)</span>
+          <span className="l">{t("grossPortal")}</span>
           <span className="v num">{formatEuro(s.grossCents)} €</span>
-          <span className="s">{s.bookings} {s.bookings === 1 ? "Buchung" : "Buchungen"}{s.cancelled ? ` · ${s.cancelled} storniert (nicht gezählt)` : ""}</span>
+          <span className="s">{t("bookingCount", { n: s.bookings })}{s.cancelled ? ` · ${t("cancelledNotCounted", { n: s.cancelled })}` : ""}</span>
         </div>
         <div className="card kpi">
-          <span className="l">Provision</span>
+          <span className="l">{t("colCommission")}</span>
           <span className="v num">{formatEuro(s.commissionCents)} €</span>
-          <span className="s">behält das Portal</span>
+          <span className="s">{t("portalKeeps")}</span>
         </div>
         <div className="card kpi">
-          <span className="l">Netto</span>
+          <span className="l">{t("colNet")}</span>
           <span className="v num">{formatEuro(s.netCents)} €</span>
-          <span className="s">{channel.paidToPortal ? "zahlt das Portal an uns aus" : "Kunde zahlt vor Ort"}</span>
+          <span className="s">{channel.paidToPortal ? t("portalPaysUs") : t("customerPaysOnSite")}</span>
         </div>
       </div>
 
@@ -74,28 +72,29 @@ export default async function ChannelStatementPage({
         <table className="ui-tbl">
           <thead>
             <tr>
-              <th>Buchung</th>
-              <th>Portal-Nr.</th>
-              <th>Zeitraum</th>
-              <th>Kunde</th>
-              <th>Status</th>
-              <th className="r">Brutto</th>
-              <th className="r">Provision</th>
-              <th className="r">Netto</th>
+              <th>{t("colBooking")}</th>
+              <th>{t("colPortalRef")}</th>
+              <th>{t("colPeriod")}</th>
+              <th>{t("colCustomer")}</th>
+              <th>{t("colStatus")}</th>
+              <th className="r">{t("colGross")}</th>
+              <th className="r">{t("colCommission")}</th>
+              <th className="r">{t("colNet")}</th>
             </tr>
           </thead>
           <tbody>
             {s.rows.length === 0 && (
-              <tr><td colSpan={8} className="ui-meta" style={{ padding: 18 }}>Keine Buchungen mit Anreise in diesem Monat.</td></tr>
+              <tr><td colSpan={8} className="ui-meta" style={{ padding: 18 }}>{t("noRows")}</td></tr>
             )}
             {s.rows.map((r) => {
-              const [label, tone] = STATUS[r.status] ?? [r.status, ""];
+              const tone = STATUS_TONE[r.status] ?? "";
+              const label = t.has(`status_${r.status}`) ? t(`status_${r.status}`) : r.status;
               const bid = data.bookingId(r.code);
               return (
                 <tr key={r.code} className={r.counted ? "" : "ui-dim"}>
                   <td>{bid ? <Link className="ui-code" href={`/admin/bookings/${bid}`}>{r.code}</Link> : r.code}</td>
                   <td className="ui-mono">{r.externalRef ?? "—"}</td>
-                  <td className="ui-mono" style={{ whiteSpace: "nowrap" }}>{formatBerlin(r.arrivalAt)}<div className="ui-meta">bis {formatBerlin(r.departureAt)}</div></td>
+                  <td className="ui-mono" style={{ whiteSpace: "nowrap" }}>{formatBerlin(r.arrivalAt)}<div className="ui-meta">{t("until", { date: formatBerlin(r.departureAt) })}</div></td>
                   <td>{r.customerName}<div className="ui-meta">{r.plate}</div></td>
                   <td><span className={`ui-chip ${tone}`}>{label}</span></td>
                   <td className="r ui-price">{formatEuro(r.priceCents)} €</td>

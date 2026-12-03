@@ -7,6 +7,7 @@
 // Styling: .trade-* / .seg / .tip from styles/app.css (tokens --accent / --red / --line / --muted).
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import { candles, movingAverage, RANGES, rangeStats, type RangeKey } from "@/lib/reports/revenue";
 
 // Drawn in real pixels of the container (not scaled down), so the labels stay readable on a phone.
@@ -25,6 +26,7 @@ const dmy = (key: string) => `${key.slice(8, 10)}.${key.slice(5, 7)}.${key.slice
 
 export function RevenueChart(props: { days: string[]; values: number[]; initialRange?: RangeKey; title?: string }) {
   const { days, values } = props;
+  const t = useTranslations("revenueChart");
   const [range, setRange] = useState<RangeKey>(props.initialRange ?? "3M");
   const [mode, setMode] = useState<"line" | "candle">("line");
   const [hover, setHover] = useState<number | null>(null);
@@ -100,29 +102,29 @@ export function RevenueChart(props: { days: string[]; values: number[]; initialR
     <div className="card pad">
       <div className="trade-h">
         <div>
-          <div className="l">{props.title ?? "Umsatz"} · Börsen-Ansicht · {range}</div>
+          <div className="l">{t("header", { title: props.title ?? t("revenue"), range })}</div>
           <div className="v num">{eur(stats.totalCents)}</div>
           <div className={`chg ${up ? "up" : "dn"}`}>
-            {up ? "▲" : "▼"} {stats.changePct === null ? "neu" : `${stats.changePct >= 0 ? "+" : ""}${stats.changePct.toLocaleString("de-DE", { maximumFractionDigits: 1 })} %`}
+            {up ? "▲" : "▼"} {stats.changePct === null ? t("new") : `${stats.changePct >= 0 ? "+" : ""}${stats.changePct.toLocaleString("de-DE", { maximumFractionDigits: 1 })} %`}
             {" · "}{stats.changeCents >= 0 ? "+" : "−"}{eur(Math.abs(stats.changeCents))}{" "}
-            <span className="muted" style={{ fontWeight: 500 }}>ggü. Vorperiode</span>
+            <span className="muted" style={{ fontWeight: 500 }}>{t("vsPrevious")}</span>
           </div>
         </div>
         <div className="trade-ctl">
-          <div className="seg" role="group" aria-label="Zeitraum">
+          <div className="seg" role="group" aria-label={t("range")}>
             {(Object.keys(RANGES) as RangeKey[]).map((k) => (
               <button key={k} type="button" className={k === range ? "on" : ""} aria-pressed={k === range} onClick={() => setRange(k)}>{k}</button>
             ))}
           </div>
-          <div className="seg" role="group" aria-label="Darstellung">
-            <button type="button" className={mode === "line" ? "on" : ""} aria-pressed={mode === "line"} onClick={() => setMode("line")}>Linie</button>
-            <button type="button" className={mode === "candle" ? "on" : ""} aria-pressed={mode === "candle"} onClick={() => setMode("candle")}>Kerzen</button>
+          <div className="seg" role="group" aria-label={t("display")}>
+            <button type="button" className={mode === "line" ? "on" : ""} aria-pressed={mode === "line"} onClick={() => setMode("line")}>{t("line")}</button>
+            <button type="button" className={mode === "candle" ? "on" : ""} aria-pressed={mode === "candle"} onClick={() => setMode("candle")}>{t("candles")}</button>
           </div>
         </div>
       </div>
 
       <div className="trade-w" ref={wrapRef}>
-        <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={`Umsatzverlauf ${range}`}
+        <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={t("chartLabel", { range })}
           onPointerMove={onMove} onPointerDown={onMove} onPointerLeave={() => setHover(null)}>
           {grid.map((g, k) => (
             <g key={k}>
@@ -184,16 +186,16 @@ export function RevenueChart(props: { days: string[]; values: number[]; initialR
       </div>
 
       <div className="trade-f">
-        <span>Heute <b>{eur(values[values.length - 1] ?? 0)}</b></span>
-        <span>Ø pro Tag <b>{eur(stats.avgPerDayCents)}</b></span>
-        <span>Bester Tag <b>{stats.best ? `${dm(days[stats.best.index])} · ${eur(stats.best.cents)}` : "—"}</b></span>
-        <span><i style={{ display: "inline-block", width: 14, borderTop: "1.5px dashed var(--muted)", verticalAlign: "middle" }} /> Ø 7 Tage</span>
+        <span>{t("today")} <b>{eur(values[values.length - 1] ?? 0)}</b></span>
+        <span>{t("avgPerDay")} <b>{eur(stats.avgPerDayCents)}</b></span>
+        <span>{t("bestDay")} <b>{stats.best ? `${dm(days[stats.best.index])} · ${eur(stats.best.cents)}` : "—"}</b></span>
+        <span><i style={{ display: "inline-block", width: 14, borderTop: "1.5px dashed var(--muted)", verticalAlign: "middle" }} /> {t("avg7")}</span>
       </div>
 
       <details className="trade-tbl">
-        <summary>Werte als Tabelle</summary>
+        <summary>{t("asTable")}</summary>
         <table className="tbl">
-          <thead><tr><th>Tag</th><th className="r">Umsatz</th><th className="r">Ø 7 Tage</th></tr></thead>
+          <thead><tr><th>{t("colDay")}</th><th className="r">{t("revenue")}</th><th className="r">{t("avg7")}</th></tr></thead>
           <tbody>
             {shown.map((_, k) => {
               const i = values.length - 1 - k;

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import { Check, Field, grid } from "../rates/ui";
 import { formatEuro } from "@/lib/rates/form";
 
@@ -53,60 +54,62 @@ export function BookingFields(props: {
   /** New booking only: the brand's active channels (portal bookings entered by the office, Phase 8) */
   channels?: { id: string; name: string; commissionPct: string; paidToPortal: boolean }[];
 }) {
+  const t = useTranslations("adminBookingFields");
+  const ta = useTranslations("admin");
   const v = props.v ?? {};
   let n = 0;
   const next = () => ++n;
   return (
     <>
-      <Step n={next()} title="Kunde">
+      <Step n={next()} title={t("stepCustomer")}>
         <div style={grid}>
-          <Field text label="Vorname" name="firstName" defaultValue={v.firstName} required />
-          <Field text label="Nachname" name="lastName" defaultValue={v.lastName} required />
-          <Field text label="E-Mail" name="email" defaultValue={v.email} required />
-          <Field text label="Telefon" name="phone" defaultValue={v.phone} />
-          <Field text label="Firma (optional)" name="company" defaultValue={v.company} />
+          <Field text label={t("firstName")} name="firstName" defaultValue={v.firstName} required />
+          <Field text label={t("lastName")} name="lastName" defaultValue={v.lastName} required />
+          <Field text label={t("email")} name="email" defaultValue={v.email} required />
+          <Field text label={t("phone")} name="phone" defaultValue={v.phone} />
+          <Field text label={t("companyOptional")} name="company" defaultValue={v.company} />
         </div>
       </Step>
 
-      <Step n={next()} title="Reise">
+      <Step n={next()} title={t("stepTrip")}>
         <div style={grid}>
-          <DateTime label="Anreise (Parkplatz)" name="arrivalAt" value={v.arrivalAt} />
-          <DateTime label="Abreise (Abholung)" name="departureAt" value={v.departureAt} />
-          <Field text label="Hinflug" name="outboundFlight" defaultValue={v.outboundFlight} hint="z. B. EW9421" />
-          <Field text label="Rückflug" name="returnFlight" defaultValue={v.returnFlight} />
+          <DateTime label={t("arrivalAt")} name="arrivalAt" value={v.arrivalAt} />
+          <DateTime label={t("departureAt")} name="departureAt" value={v.departureAt} />
+          <Field text label={t("outboundFlight")} name="outboundFlight" defaultValue={v.outboundFlight} hint={t("outboundFlightHint")} />
+          <Field text label={t("returnFlight")} name="returnFlight" defaultValue={v.returnFlight} />
         </div>
       </Step>
 
-      <Step n={next()} title="Fahrzeug">
+      <Step n={next()} title={t("stepVehicle")}>
         <div style={grid}>
-          <Field text label="Kennzeichen" name="plate" defaultValue={v.plate} required />
-          <Field text label="Fahrzeug (Marke/Modell)" name="vehicle" defaultValue={v.vehicle} />
+          <Field text label={t("plate")} name="plate" defaultValue={v.plate} required />
+          <Field text label={t("vehicle")} name="vehicle" defaultValue={v.vehicle} />
         </div>
-        <Check label="Übergroßes Fahrzeug (Van, > 5 m)" name="oversize" checked={v.oversize === "on"} />
-        <Check label="Buchungsinfos per WhatsApp an diese Telefonnummer (Kunde hat zugestimmt)" name="whatsapp" checked={v.whatsapp === "on"} />
+        <Check label={t("oversize")} name="oversize" checked={v.oversize === "on"} />
+        <Check label={t("whatsapp")} name="whatsapp" checked={v.whatsapp === "on"} />
       </Step>
 
-      <Step n={next()} title="Personen">
+      <Step n={next()} title={t("stepPersons")}>
         <div style={grid}>
-          <Field label="Erwachsene" name="adults" defaultValue={v.adults ?? "1"} required />
-          <Field label="Kinder (bis 12 J.)" name="kids" defaultValue={v.kids ?? "0"} />
+          <Field label={t("adults")} name="adults" defaultValue={v.adults ?? "1"} required />
+          <Field label={t("kids")} name="kids" defaultValue={v.kids ?? "0"} />
           {props.seatsEnabled && (
             <>
-              <Field label="Babyschale (0–15 Mon.)" name="seatBaby" defaultValue={v.seatBaby ?? "0"} />
-              <Field label="Kindersitz (1–4 J.)" name="seatKind" defaultValue={v.seatKind ?? "0"} />
-              <Field label="Sitzerhöhung (4–12 J.)" name="seatBoost" defaultValue={v.seatBoost ?? "0"} />
+              <Field label={t("seatBaby")} name="seatBaby" defaultValue={v.seatBaby ?? "0"} />
+              <Field label={t("seatKind")} name="seatKind" defaultValue={v.seatKind ?? "0"} />
+              <Field label={t("seatBoost")} name="seatBoost" defaultValue={v.seatBoost ?? "0"} />
             </>
           )}
         </div>
       </Step>
 
       {props.extras.length > 0 && (
-        <Step n={next()} title="Extras">
+        <Step n={next()} title={t("stepExtras")}>
           <div style={grid}>
             {props.extras.map((e) => (
               <Field
                 key={e.id}
-                label={`${e.name} (${formatEuro(e.priceCents)} €) – Menge`}
+                label={t("extraQty", { name: e.name, price: formatEuro(e.priceCents) })}
                 name={`extra_${e.id}`}
                 defaultValue={v[`extra_${e.id}`] ?? "0"}
               />
@@ -116,70 +119,67 @@ export function BookingFields(props: {
       )}
 
       {props.channels && props.channels.length > 0 && (
-        <Step n={next()} title="Portal-Buchung (nur bei Buchungen von einem Portal)">
+        <Step n={next()} title={t("stepPortal")}>
           <div style={grid}>
             <Select
-              label="Kanal"
+              label={t("channel")}
               name="channelId"
               value={v.channelId ?? ""}
-              options={[["", "— keine (eigener Verkauf) —"], ...props.channels.map((c) => [c.id, `${c.name} · ${c.commissionPct} % · ${c.paidToPortal ? "bezahlt an Portal" : "zahlt vor Ort"}`] as [string, string])]}
+              options={[["", t("channelNone")], ...props.channels.map((c) => [c.id, `${c.name} · ${c.commissionPct} % · ${c.paidToPortal ? t("paidToPortal") : t("paysOnSite")}`] as [string, string])]}
             />
-            <Field label="Preis laut Portal (brutto €)" name="portalPrice" defaultValue={v.portalPrice} hint="wird so übernommen, nicht neu berechnet" />
+            <Field label={t("portalPrice")} name="portalPrice" defaultValue={v.portalPrice} hint={t("portalPriceHint")} />
           </div>
-          <span className="ui-meta">
-            Mit Kanal: die Buchungsnummer des Portals unten bei „Externe Buchungsnr.“ ist Pflicht; Quelle, Status (bestätigt),
-            Zahlart (Partner) und „bezahlt“ setzt das System. Provision leer = Prozentsatz des Kanals. Gutscheine gelten nicht.
-          </span>
+          <span className="ui-meta">{t("portalNote")}</span>
         </Step>
       )}
 
-      <Step n={next()} title="Preis, Zahlung & Quelle">
+      <Step n={next()} title={t("stepPrice")}>
         <div style={grid}>
-          <Field text label="Gutscheincode" name="couponCode" defaultValue={v.couponCode} />
-          <Field label="Manueller Preis (€, optional)" name="manualPrice" defaultValue={v.manualPrice} hint="Leer = berechneter Preis" />
-          <Select label="Status" name="status" value={v.status} options={[["confirmed", "Bestätigt"], ["unconfirmed", "Unbestätigt"]]} />
+          <Field text label={t("couponCode")} name="couponCode" defaultValue={v.couponCode} />
+          <Field label={t("manualPrice")} name="manualPrice" defaultValue={v.manualPrice} hint={t("manualPriceHint")} />
+          <Select label={t("status")} name="status" value={v.status} options={[["confirmed", ta("status_confirmed")], ["unconfirmed", ta("status_unconfirmed")]]} />
           <Select
-            label="Zahlart"
+            label={t("paymentMethod")}
             name="paymentMethod"
             value={v.paymentMethod ?? ""}
             options={[
-              ["", "— noch offen —"],
-              ["CASH", "Bar"],
-              ["EC", "EC-Karte"],
-              ["PARTNER", "Partner"],
-              ...(v.paymentMethod === "ONLINE" ? ([["ONLINE", "Online (Stripe)"]] as [string, string][]) : []),
+              ["", t("paymentOpen")],
+              ["CASH", ta("pay_CASH")],
+              ["EC", ta("pay_EC")],
+              ["PARTNER", ta("pay_PARTNER")],
+              ...(v.paymentMethod === "ONLINE" ? ([["ONLINE", ta("pay_ONLINE")]] as [string, string][]) : []),
             ]}
           />
           <Select
-            label="Quelle"
+            label={t("source")}
             name="source"
             value={v.source}
             options={[
-              ["PHONE", "Telefon / WhatsApp"],
-              ["PARTNER_PORTAL", "Partner-Portal"],
-              ["XPARK", "X-Park"],
-              ...(v.source === "WEBSITE" ? ([["WEBSITE", "Website"]] as [string, string][]) : []),
+              ["PHONE", ta("source_PHONE")],
+              ["PARTNER_PORTAL", ta("source_PARTNER_PORTAL")],
+              ["XPARK", ta("source_XPARK")],
+              ...(v.source === "WEBSITE" ? ([["WEBSITE", ta("source_WEBSITE")]] as [string, string][]) : []),
             ]}
           />
-          <Field text label="Externe Buchungsnr. (Portal)" name="externalRef" defaultValue={v.externalRef} />
-          <Field label="Provision (€, nur Auswertung)" name="commission" defaultValue={v.commission} />
+          <Field text label={t("externalRef")} name="externalRef" defaultValue={v.externalRef} />
+          <Field label={t("commission")} name="commission" defaultValue={v.commission} />
         </div>
-        <Check label="Bereits bezahlt" name="paid" checked={v.paid === "on"} />
+        <Check label={t("alreadyPaid")} name="paid" checked={v.paid === "on"} />
       </Step>
 
-      <Step n={next()} title="Notizen">
-        <Area label="Kundenhinweis (vom Kunden)" name="customerNote" value={v.customerNote} hint="z. B. Kinderwagen, Skier, Hundebox" />
-        <Area label="Interne Notiz (nie für den Kunden sichtbar)" name="internalNote" value={v.internalNote} />
+      <Step n={next()} title={t("stepNotes")}>
+        <Area label={t("customerNote")} name="customerNote" value={v.customerNote} hint={t("customerNoteHint")} />
+        <Area label={t("internalNote")} name="internalNote" value={v.internalNote} />
       </Step>
 
       <section>
         <details className="ui-details">
-          <summary>Rechnungsdaten (Firmenkunden)</summary>
+          <summary>{t("billing")}</summary>
           <div style={{ ...grid, paddingTop: 10 }}>
-            <Field text label="Firma" name="billingCompany" defaultValue={v.billingCompany} />
-            <Field text label="z. Hd." name="billingContact" defaultValue={v.billingContact} />
-            <Field text label="Adresse" name="billingAddress" defaultValue={v.billingAddress} />
-            <Field text label="USt-IdNr." name="billingVatId" defaultValue={v.billingVatId} />
+            <Field text label={t("billingCompany")} name="billingCompany" defaultValue={v.billingCompany} />
+            <Field text label={t("billingContact")} name="billingContact" defaultValue={v.billingContact} />
+            <Field text label={t("billingAddress")} name="billingAddress" defaultValue={v.billingAddress} />
+            <Field text label={t("billingVatId")} name="billingVatId" defaultValue={v.billingVatId} />
           </div>
         </details>
       </section>

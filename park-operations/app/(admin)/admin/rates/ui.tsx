@@ -1,8 +1,10 @@
+import { useTranslations } from "next-intl";
 import type { CSSProperties, ReactNode } from "react";
 
-// Small shared form pieces for the price pages (server components, no client JS needed).
+// Small shared form pieces (they use next-intl's useTranslations, which works in server and client components) for the price pages (server components, no client JS needed).
 // Styled by the shared kit admin-ui.css (loaded by app/(admin)/admin/layout.tsx).
 
+// German labels; translated pages use t("admin.service_<X>") / t("admin.lot_<X>") instead
 export const SERVICE_LABEL = { SHUTTLE: "Shuttle", VALET: "Valet" } as const;
 export const LOT_LABEL = { GARAGE: "Parkhaus", OUTDOOR: "Außenparkplatz" } as const;
 
@@ -74,21 +76,23 @@ export function TextArea(props: { label: string; name: string; defaultValue?: st
 
 /** null = inherit from brand, true/false = override */
 export function TriSelect(props: { label: string; name: string; value: boolean | null; brandValue: boolean }) {
+  const t = useTranslations("admin");
   const current = props.value === null ? "inherit" : props.value ? "yes" : "no";
   return (
     <label className="ui-field">
       <span>{props.label}</span>
       <select className="ui-inp" name={props.name} defaultValue={current}>
-        <option value="inherit">Wie Marke ({props.brandValue ? "Ja" : "Nein"})</option>
-        <option value="yes">Ja</option>
-        <option value="no">Nein</option>
+        <option value="inherit">{t("likeBrand", { value: props.brandValue ? t("yes") : t("no") })}</option>
+        <option value="yes">{t("yes")}</option>
+        <option value="no">{t("no")}</option>
       </select>
     </label>
   );
 }
 
 export function Message(props: { saved?: string; error?: string }): ReactNode {
+  const t = useTranslations("admin");
   if (props.error) return <div className="ui-msg err" role="alert">⚠ {props.error}</div>;
-  if (props.saved) return <div className="ui-msg ok">✓ {props.saved === "1" ? "Gespeichert" : props.saved}</div>;
+  if (props.saved) return <div className="ui-msg ok">✓ {props.saved === "1" ? t("saved") : props.saved}</div>;
   return null;
 }
