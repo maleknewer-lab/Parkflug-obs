@@ -5,3 +5,6 @@ node_modules
 !.env.example
 *.tsbuildinfo
 next-env.d.ts
+e2e-report
+test-results
+playwright/.auth
