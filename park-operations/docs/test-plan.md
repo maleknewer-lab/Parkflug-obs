@@ -40,6 +40,8 @@ E2E_FAHRER_EMAIL=… E2E_FAHRER_PASSWORD=… npm run e2e
 
 P2 on staging needs the test brand's company with an invoice prefix (Firmen) and an outdoor rate named like `E2E_RATE_NAME` (default "Shuttle Außenparkplatz"; brand name `E2E_BRAND_NAME`, register `E2E_COMPANY_NAME`). The P2 tests create staff bookings with past dates (TEST data), collect test cash and close the day's register of that company: run them on staging only.
 
+`e2e/limits.spec.ts` (P3) writes TEST rows straight into the database (blocked day, lot capacity 1, coupons, an extra) and restores them afterwards, so it runs **locally only** (skipped when `E2E_BASE_URL` points elsewhere). The database race test runs with `npm run test:db` against the local database.
+
 Staging limits: the app allows 20 website bookings per hour per address; one full run creates about 6. Tests that
 would lock real logins (`zz-login-limit`) run locally only.
 
@@ -81,10 +83,10 @@ Status: ✅ done · 🟡 in progress · ⬜ open. "Auto" = Playwright/unit test 
 
 | # | Check | How | Status |
 |---|---|---|---|
-| 3.1 | Daylight saving change (29.03 / 25.10), stays over New Year, arrival 23:59 / 00:00, season boundary 31.03 / 01.04 | unit tests + Auto | ⬜ |
-| 3.2 | Two bookings at the same moment for the last free space / last coupon use (S6, S7) | concurrency test against a real database | ⬜ |
-| 3.3 | Blocked day (arrival / pickup), full lot, lead time, 365-day maximum, persons / seats limits, extras 0–9 | unit tests exist; Auto for the booking page | 🟡 |
-| 3.4 | Coupon: outside travel period, expired, used up, wrong brand → reason shown, booking still possible without it | Auto | ⬜ |
+| 3.1 | Daylight saving change (29.03 / 25.10), stays over New Year, arrival 23:59 / 00:00, season boundary 31.03 / 01.04 | unit tests `tests/boundaries.test.ts` (16) | ✅ (found: coupon "bookable until" ended at 23:59:00 → fixed, now 23:59:59.999) |
+| 3.2 | Two bookings at the same moment for the last free space / last coupon use (S6, S7) | `npm run test:db` (6 parallel transactions, local Postgres) + E2E "S6" (two browsers press Buchen together) | ✅ race reproduced (6 of 6 saved without the lock), fixed: 1 of 6 |
+| 3.3 | Blocked day (arrival / pickup), full lot, lead time, 365-day maximum, persons / seats limits, extras 0–9 | `e2e/limits.spec.ts` (local only: sets up blocked days / capacity in the DB) | ✅ |
+| 3.4 | Coupon: outside travel period, expired, used up, wrong brand → reason shown, booking still possible without it | `e2e/limits.spec.ts` (+ inactive, unknown, valid 10 % stored on the booking) | ✅ |
 
 ### P4 — Devices, operations, acceptance
 
@@ -141,8 +143,8 @@ payment methods cannot be forged from outside (confirmed by `security.spec.ts`).
 | S3 | medium | An admin (or a stolen admin session) can make a channel send ANY server secret (e.g. `AUTH_SECRET`, `STRIPE_SECRET_KEY`) as Bearer token to any https host | `lib/channels/index.ts` `parseEnvName`, channel API URL | key variable must start with `XPARK_API_KEY_` / `CHANNEL_API_KEY_`; API host pinned per kind (`CHANNEL_API_HOSTS`, X-Park: x-parkairport.de); checked on save AND before every call | **fixed 2026-12-03** (unit + `security.spec`) |
 | S4 | medium | A script can fill the lot online with fake "Bar vor Ort" bookings (confirmed at once, count toward capacity) and send branded e-mails to any address | `app/actions/public-booking.ts` | bot protection (e.g. Turnstile), cap open bookings per e-mail / phone, office sees new website bookings | open — decision Fawaz |
 | S5 | low/med | E-mail links take their host from the request when `PUBLIC_APP_URL` and `AUTH_URL` are both unset (forged `X-Forwarded-Host`) | `lib/app-url.ts` | require `PUBLIC_APP_URL` in production | open (config check in §4) |
-| S6 | low | Lot-full / shuttle check and insert are not atomic → two parallel bookings can take the last space | `public-booking.ts` | lock per location inside the transaction | open |
-| S7 | low | Coupon `maxUses` can be exceeded in parallel; unpaid online bookings use it up for 30 min | `lib/booking/server.ts` | lock the coupon row; count confirmed bookings only | open |
+| S6 | low | Lot-full / shuttle check and insert are not atomic → two parallel bookings can take the last space | `public-booking.ts` | lock per location inside the transaction | **fixed 2026-12-03** (`lockAndRecheckLimits`; shuttle windows are off and stay unlocked) |
+| S7 | low | Coupon `maxUses` can be exceeded in parallel; unpaid online bookings use it up for 30 min | `lib/booking/server.ts` | lock the coupon row; count confirmed bookings only | **parallel use fixed 2026-12-03** (lock per coupon, website + staff). Kept on purpose: an unpaid online booking holds its coupon use until it expires (`unpaidHoldMinutes`), like it holds its space |
 | S8 | low | A visitor booking with someone else's e-mail fills that customer's empty phone (and SMS opt-in) | `public-booking.ts` | keep the typed phone on the booking only | open |
 | S9 | low | An online booking can stay `unconfirmed` forever when the cancel webhook arrives after a failed local expiry (holds capacity) | Stripe webhook + `expire-unpaid` | cancel such bookings on `payment_intent.canceled` | open |
 | S10 | low | Admin actions (rates, occupancy, marketing, customers, companies) do not check a brand-limited admin's brands | `app/actions/*` | brand check like `adminWithBrand`; needed before brand-limited admins exist | open |
@@ -167,3 +169,4 @@ brands; e-mail templates escape all values; CSV formula injection blocked; raw S
 | 2026-12-03 | code | two independent security reviews (public/money, staff/access) | 15 findings, none critical (§5) |
 | 2026-12-03 | local | S1–S3 fixed; 497 unit tests, Playwright 26 desktop + 1 phone | all pass |
 | 2026-12-03 | local | P2 operations (2.1–2.4): 5 new tests; whole suite 31 desktop + 1 phone, P2 run twice | all pass. One test bug found and fixed (the invoice-gap check read whole cells); the invoice numbers in the database were gap-free |
+| 2026-12-03 | local | P3: date boundaries (16 unit tests), race test against Postgres, `e2e/limits.spec.ts` (14 tests) | all pass after two fixes: S6/S7 race (reproduced: 6 of 6 parallel bookings got the last space) and the coupon end-of-day (23:59:00 → 23:59:59.999) |

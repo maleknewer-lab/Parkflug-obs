@@ -10,7 +10,7 @@ import { db } from "@/lib/db";
 import { cleanCouponCode, couponCode, fillOffer, type Audience } from "@/lib/marketing";
 import { audienceFor, offerValues } from "@/lib/marketing-server";
 import { SEND_RESULT_TEXT, sendOfferEmail } from "@/lib/notifications/server";
-import { berlinLocalToDate } from "@/lib/pricing";
+import { berlinDayEnd, berlinLocalToDate } from "@/lib/pricing";
 import { parseDateInput, parseIntIn } from "@/lib/rates/form";
 import { requireRole } from "@/lib/session";
 
@@ -27,8 +27,8 @@ async function log(userId: string, entity: string, entityId: string, action: str
   await db.activityLog.create({ data: { userId, entity, entityId, action, changes: changes as Prisma.InputJsonObject } });
 }
 
-/** "YYYY-MM-DD" → the end of that day in Berlin (a code "valid until 31.08." works the whole 31st). */
-const endOfDay = (key: string) => (parseDateInput(key) ? berlinLocalToDate(`${key}T23:59`) : null);
+/** "YYYY-MM-DD" → the end of that day in Berlin (a code "valid until 31.08." works the whole 31st, up to 23:59:59.999). */
+const endOfDay = (key: string) => (parseDateInput(key) ? berlinDayEnd(key) : null);
 const startOfDay = (key: string) => (parseDateInput(key) ? berlinLocalToDate(`${key}T00:00`) : null);
 
 type CouponFields = {

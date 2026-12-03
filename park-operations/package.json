@@ -16,7 +16,8 @@
     "seed:parkflug-prices": "tsx prisma/seed-parkflug-prices.ts && tsx prisma/seed-brand-look.ts",
     "seed:brand-look": "tsx prisma/seed-brand-look.ts",
     "e2e": "playwright test",
-    "e2e:report": "playwright show-report e2e-report"
+    "e2e:report": "playwright show-report e2e-report",
+    "test:db": "RUN_DB_TESTS=1 vitest run tests/limits-race.db.test.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
