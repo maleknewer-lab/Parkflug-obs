@@ -196,6 +196,8 @@ async function createBooking(fd: FormData) {
 
   // Our own service e-mail (confirmation with QR, no marketing) for this channel's bookings, if switched on.
   // Never throws; the brand's test mode decides whether it really goes out.
+  // X-Park bookings are paid at X-Park; we are the seller and invoice the customer at once (Fawaz 2026-12-03)
+  if (channel?.kind === "XPARK" && booking.paid && booking.status === "confirmed") await syncBookingInvoice(booking.id, me.id);
   if (channel?.sendServiceEmail && booking.status === "confirmed") await sendBookingConfirmation(booking.id);
 
   const updated = Object.keys(customerChanges).length > 0 ? " · Kundendaten aktualisiert (gleiche E-Mail)" : "";
@@ -483,4 +485,18 @@ export async function cancelBookingAction(fd: FormData) {
     : `Storniert nach Frist – keine Erstattung${outcome.owedCents > 0 ? `, offen: ${formatEuro(outcome.owedCents)} €` : ""}`;
   if (manualCents > 0) back(path, "error", message);
   back(path, "saved", message);
+}
+
+// ───────── Portal conflict: the office records its decision (Phase 8.2, Fawaz 2026-12-03) ─────────
+// The portal cancelled while the car is already here, or re-activated a booking we cancelled: the import does
+// not decide; the office acts (cancel / keep / call the customer) and writes down what it decided.
+export async function resolveChannelConflictAction(fd: FormData) {
+  const me = await requireOffice();
+  const id = text(fd, "id");
+  const path = `/admin/bookings/${id}`;
+  await loadBooking(id, me.id);
+  const decision = text(fd, "decision").trim();
+  if (decision.length < 3 || decision.length > 500) back(path, "error", "Entscheidung: 3–500 Zeichen");
+  await log(me.id, id, "channel_conflict_resolved", { decision: { from: null, to: decision } });
+  back(path, "saved", "Entscheidung gespeichert");
 }

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { applyPriceAction, cancelBookingAction, updateBookingAction } from "@/app/actions/bookings";
+import { applyPriceAction, cancelBookingAction, resolveChannelConflictAction, updateBookingAction } from "@/app/actions/bookings";
+import { openConflict, overCapacity } from "@/lib/channels/conflict";
 import { createInvoiceAction, stornoInvoiceAction } from "@/app/actions/invoices";
 import { sendConfirmationAction, sendHandoverAction, sendInvoiceAction } from "@/app/actions/messages";
 import { refreshFlightAction } from "@/app/actions/flights";
@@ -8,7 +9,7 @@ import { flightApiReady } from "@/lib/flights/client";
 import { flightLabel, normalizeFlightNumber, type FlightState } from "@/lib/flights/rules";
 import { cancellationPolicy } from "@/lib/booking";
 import { allowedBrandIds, brandAllowed, requireOffice } from "@/lib/booking/auth";
-import { recomputeStoredBooking } from "@/lib/booking/server";
+import { lotDayCounts, recomputeStoredBooking } from "@/lib/booking/server";
 import { bookingFormValues, manualPriceOf } from "@/lib/booking/values";
 import { withContact } from "@/lib/booking/contact";
 import { db } from "@/lib/db";
@@ -92,6 +93,10 @@ export default async function BookingPage({
   const invoiceBlocked = manualCreateError(b, invoices);
 
   const cancelled = b.status === "cancelled";
+  // Portal conflict waiting for the office's decision; lot over capacity on a stay day (portal bookings are taken anyway)
+  const conflict = openConflict(b.activity);
+  const lot = cancelled ? null : await lotDayCounts(b.rate.locationId, b.arrivalAt, b.departureAt);
+  const over = lot ? overCapacity(lot.counts, lot.capacity) : null;
   // Flight status of the return flight (Phase 6.4); a row for an old flight number is ignored
   const fl = b.flights[0] && b.flights[0].flightNumber === normalizeFlightNumber(b.returnFlight) ? b.flights[0] : null;
   const flLabel = fl ? flightLabel({ ...fl, state: fl.state as FlightState }) : null;
@@ -148,6 +153,21 @@ export default async function BookingPage({
           {b.cancelledAt ? t("cancelledOn", { date: formatDateTime(b.cancelledAt, locale) }) : t("cancelled")} –{" "}
           {b.cancelFree ? t("cancelFree") : t("cancelLate")}.
         </div>
+      )}
+
+      {conflict && (
+        <form action={resolveChannelConflictAction} className="ui-banner ui-stack">
+          <input type="hidden" name="id" value={b.id} />
+          <b>⚠ {t("conflictTitle")}</b>
+          <span>{sx(conflict.reason)} · {formatDateTime(conflict.at, locale)}</span>
+          <span className="ui-meta">{t("conflictHint")}</span>
+          <Field text label={t("conflictDecision")} name="decision" required />
+          <div><button className="btn soft" type="submit">{t("conflictSave")}</button></div>
+        </form>
+      )}
+
+      {over && lot && (
+        <div className="ui-banner">⚠ {t("overCapacity", { days: over.days, peak: over.peak, capacity: lot.capacity })}</div>
       )}
 
       <section className="card pad ui-stack" style={{ gap: 8 }}>

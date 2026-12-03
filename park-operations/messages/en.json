@@ -701,7 +701,12 @@
     "history": "History",
     "noHistory": "No entries yet.",
     "whoWebsite": "Customer (website)",
-    "whoSystem": "System"
+    "whoSystem": "System",
+    "conflictTitle": "Portal notice: the office must decide",
+    "conflictHint": "The portal reported something the import does not decide by itself. Cancel the booking, keep it or call the customer – then record the decision here (it goes into the history).",
+    "conflictDecision": "Decision",
+    "conflictSave": "Save decision",
+    "overCapacity": "Lot over capacity: on {days, plural, one {# day} other {# days}} of the stay there are more cars than spaces (at most {peak} of {capacity})."
   },
   "adminBookingFields": {
     "stepCustomer": "Customer",
@@ -1135,7 +1140,11 @@
     "status_confirmed": "confirmed",
     "status_unconfirmed": "unconfirmed",
     "status_cancelled": "cancelled",
-    "until": "until {date}"
+    "until": "until {date}",
+    "productsLoad": "Load products from the portal",
+    "productsNone": "The portal reports no products for this key.",
+    "productsFound": "{n, plural, one {# product} other {# products}} according to the portal:",
+    "productUnmapped": "not mapped to a rate yet"
   },
   "adminDashboard": {
     "greeting": "{part, select, morning {Good morning} evening {Good evening} other {Good afternoon}}, {name}",
@@ -1350,7 +1359,11 @@
     "confirmed": "Confirmed",
     "cancelled": "Cancelled",
     "yes": "yes",
-    "no": "no"
+    "no": "no",
+    "channel_conflict": "Portal notice – office decides",
+    "channel_conflict_resolved": "Office decision",
+    "channel_refund": "Refunded by the portal",
+    "capacity_warning": "Warning: lot over capacity"
   },
   "invite": {
     "title": "Set your password",

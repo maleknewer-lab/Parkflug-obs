@@ -2,7 +2,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
 import { addRateMapAction, createChannelAction, deleteRateMapAction, syncChannelNowAction, updateChannelAction } from "@/app/actions/channels";
-import { adapterFor, syncBlocker } from "@/lib/channels/adapters";
+import { adapterFor, syncBlocker, type PortalProduct } from "@/lib/channels/adapters";
 import { runSummary } from "@/lib/channels/sync";
 import { allowedBrandIds } from "@/lib/booking/auth";
 import { CHANNEL_KINDS, formatPercentBp, INTAKES } from "@/lib/channels";
@@ -62,7 +62,7 @@ function ChannelFields({ c }: { c?: ChannelRow }) {
   );
 }
 
-export default async function ChannelsPage({ searchParams }: { searchParams: Promise<{ brand?: string; saved?: string; error?: string }> }) {
+export default async function ChannelsPage({ searchParams }: { searchParams: Promise<{ brand?: string; saved?: string; error?: string; products?: string }> }) {
   const locale = await getLocale();
   const me = await requireRole("admin");
   const [t, ta, tr] = await Promise.all([getTranslations("adminChannels"), getTranslations("admin"), getTranslations()]);
@@ -96,6 +96,18 @@ export default async function ChannelsPage({ searchParams }: { searchParams: Pro
     }),
   ]);
   const statOf = (id: string) => stats.find((s) => s.channelId === id);
+
+  // "Produkte des Portals anzeigen": the portal's own list of our products (X-Park: /api/partner/operators), read live
+  // on request so the mapping can be set at any time (e.g. when ParkFlug's lots are listed later).
+  const productChannel = channels.find((c) => c.id === sp.products);
+  let portalProducts: { ok: true; products: PortalProduct[] } | { ok: false; error: string } | null = null;
+  if (productChannel) {
+    const adapter = adapterFor(productChannel.kind);
+    const key = productChannel.apiKeyEnv ? process.env[productChannel.apiKeyEnv] : undefined;
+    portalProducts = !adapter?.listProducts || !productChannel.apiBaseUrl || !key
+      ? { ok: false, error: syncBlocker(productChannel, process.env, adapter) ?? "Anschluss noch nicht fertig" }
+      : await adapter.listProducts({ baseUrl: productChannel.apiBaseUrl, apiKey: key, fetchImpl: fetch });
+  }
   const keep = <input type="hidden" name="returnBrand" value={b.id} />;
 
   return (
@@ -157,7 +169,7 @@ export default async function ChannelsPage({ searchParams }: { searchParams: Pro
                     <span className="ui-meta">{t("pullInfo")}{c.syncCursor ? ` ${t("cursor", { date: formatDateTime(new Date(c.syncCursor), locale) })}` : ""}</span>
                     {c.syncRuns.map((r) => {
                       const det = (Array.isArray(r.details) ? r.details : []) as { ref: string | null; action: string; reason?: string }[];
-                      const problems = det.filter((d) => d.action === "error");
+                      const problems = det.filter((d) => d.action === "error" || d.action === "conflict" || d.action === "warning");
                       return (
                         <div key={r.id} className="ui-kv">
                           <span>
@@ -193,6 +205,28 @@ export default async function ChannelsPage({ searchParams }: { searchParams: Pro
               <summary>{t("rateMapTitle", { n: c.rateMaps.length })}</summary>
               <div className="ui-stack" style={{ paddingTop: 10 }}>
                 <span className="ui-meta">{t("rateMapHint")}</span>
+                {adapterFor(c.kind)?.listProducts && (
+                  productChannel?.id === c.id && portalProducts ? (
+                    portalProducts.ok ? (
+                      portalProducts.products.length === 0 ? <span className="ui-meta">{t("productsNone")}</span> : (
+                        <div className="ui-stack" style={{ gap: 4 }}>
+                          <span className="ui-meta">{t("productsFound", { n: portalProducts.products.length })}</span>
+                          {portalProducts.products.map((p) => {
+                            const mapped = c.rateMaps.find((m) => m.externalCode === p.id);
+                            return (
+                              <div key={p.id} className="ui-kv">
+                                <span><span className="ui-code">{p.id}</span> {p.name}{p.operator ? ` · ${p.operator}` : ""}</span>
+                                <span className={`ui-chip ${mapped ? "ok" : "warn"}`}>{mapped ? `→ ${mapped.rate.name}` : t("productUnmapped")}</span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )
+                    ) : <div className="ui-banner">⚠ <ServerText text={portalProducts.error} /></div>
+                  ) : (
+                    <div><Link className="btn soft sm" href={`/admin/channels?brand=${b.id}&products=${c.id}`}>{t("productsLoad")}</Link></div>
+                  )
+                )}
                 {c.rateMaps.map((m) => (
                   <form key={m.id} action={deleteRateMapAction} className="ui-kv">
                     <input type="hidden" name="id" value={m.id} />
@@ -204,7 +238,14 @@ export default async function ChannelsPage({ searchParams }: { searchParams: Pro
                 <form action={addRateMapAction} className="ui-kgrid">
                   <input type="hidden" name="channelId" value={c.id} />
                   {keep}
-                  <Field text label={t("externalCode")} name="externalCode" required />
+                  {productChannel?.id === c.id && portalProducts?.ok && portalProducts.products.length > 0 ? (
+                    <label className="ui-field">
+                      <span>{t("externalCode")}</span>
+                      <select className="ui-inp" name="externalCode">
+                        {portalProducts.products.map((p) => <option key={p.id} value={p.id}>{p.id} · {p.name}</option>)}
+                      </select>
+                    </label>
+                  ) : <Field text label={t("externalCode")} name="externalCode" required />}
                   <label className="ui-field">
                     <span>{t("ourRate")}</span>
                     <select className="ui-inp" name="rateId">

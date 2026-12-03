@@ -1,6 +1,7 @@
 import { describe, it } from "vitest";
 import assert from "node:assert/strict";
-import { adapterFor, getJson, syncBlocker, xparkAdapter, type ChannelAdapter } from "../lib/channels/adapters";
+import { adapterFor, eurToCents, getJson, latestPerRef, parseXpark, parseXparkProducts, syncBlocker, xparkAdapter, type ChannelAdapter } from "../lib/channels/adapters";
+import { openConflict, overCapacity } from "../lib/channels/conflict";
 import { nextCursor, planSync, runSummary, validateIncoming, type ExistingBooking, type IncomingBooking } from "../lib/channels/sync";
 
 const inc = (o: Partial<IncomingBooking> = {}): IncomingBooking => ({
@@ -29,7 +30,7 @@ describe("validateIncoming", () => {
     assert.ok(validateIncoming(inc({ arrivalAt: new Date("x") })));
     assert.ok(validateIncoming(inc({ grossCents: 0 })));
     assert.ok(validateIncoming(inc({ commissionCents: 7000 })));
-    assert.ok(validateIncoming(inc({ plate: " " })));
+    assert.equal(validateIncoming(inc({ plate: "" })), null); // a missing plate does not stop the import
     assert.ok(validateIncoming(inc({ adults: 0 })));
   });
 });
@@ -68,14 +69,22 @@ describe("planSync", () => {
     const p = planSync(inc({ grossCents: 6100 }), existing(), null, 2000);
     assert.ok(p.action === "update" && p.fields.rateId === "r1");
   });
-  it("cancellation from the portal", () => {
-    assert.equal(planSync(inc({ status: "cancelled" }), existing(), "r1", 2000).action, "cancel");
+  it("cancellation from the portal: free when refunded (or unknown), late without refund", () => {
+    assert.deepEqual(planSync(inc({ status: "cancelled" }), existing(), "r1", 2000), { action: "cancel", free: true });
+    assert.deepEqual(planSync(inc({ status: "cancelled", refunded: true }), existing(), "r1", 2000), { action: "cancel", free: true });
+    assert.deepEqual(planSync(inc({ status: "cancelled", refunded: false }), existing(), "r1", 2000), { action: "cancel", free: false });
     assert.equal(planSync(inc({ status: "cancelled" }), null, "r1", 2000).action, "skip");
-    assert.equal(planSync(inc({ status: "cancelled" }), existing({ status: "cancelled" }), "r1", 2000).action, "skip");
-    assert.equal(planSync(inc({ status: "cancelled" }), existing({ transferStatus: "arrived_at_lot" }), "r1", 2000).action, "error");
+    assert.equal(planSync(inc({ status: "cancelled" }), existing({ status: "cancelled", cancelFree: true }), "r1", 2000).action, "skip");
+  });
+  it("refund reported after a late cancellation → refund (storno)", () => {
+    assert.equal(planSync(inc({ status: "cancelled", refunded: true }), existing({ status: "cancelled", cancelFree: false }), "r1", 2000).action, "refund");
+    assert.equal(planSync(inc({ status: "cancelled", refunded: false }), existing({ status: "cancelled", cancelFree: false }), "r1", 2000).action, "skip");
+  });
+  it("car already here when the portal cancels → the office decides (conflict, not error)", () => {
+    assert.equal(planSync(inc({ status: "cancelled" }), existing({ transferStatus: "arrived_at_lot" }), "r1", 2000).action, "conflict");
   });
   it("cancelled here, active at the portal → never re-opened automatically", () => {
-    assert.equal(planSync(inc(), existing({ status: "cancelled" }), "r1", 2000).action, "error");
+    assert.equal(planSync(inc(), existing({ status: "cancelled" }), "r1", 2000).action, "conflict");
   });
 });
 
@@ -101,11 +110,10 @@ describe("runSummary", () => {
 describe("syncBlocker / adapters", () => {
   const ready: ChannelAdapter = { ...xparkAdapter, ready: true };
   const c = { active: true, intake: "API_PULL", kind: "XPARK", apiBaseUrl: "https://x-park.test", apiKeyEnv: "XPARK_API_KEY_DUS" };
-  it("X-Park adapter exists but is not ready until the format is confirmed", () => {
+  it("X-Park adapter is ready (format confirmed 2026-12-03)", () => {
     assert.equal(adapterFor("XPARK"), xparkAdapter);
     assert.equal(adapterFor("PORTAL"), null);
-    assert.ok(syncBlocker(c, { XPARK_API_KEY_DUS: "k" }, xparkAdapter)?.includes("nicht bestätigt"));
-    assert.equal(xparkAdapter.parse({}).ok, false);
+    assert.equal(syncBlocker(c, { XPARK_API_KEY_DUS: "k" }, xparkAdapter), null);
   });
   it("needs active, API_PULL, URL, variable name and the variable on the server", () => {
     const env = { XPARK_API_KEY_DUS: "k" };
@@ -117,18 +125,137 @@ describe("syncBlocker / adapters", () => {
     assert.ok(syncBlocker(c, {}, ready)?.includes("XPARK_API_KEY_DUS"));
     assert.ok(syncBlocker({ ...c, kind: "PORTAL" }, env, null));
   });
-  it("X-Park fetch: path, cursor, bearer key; key never in the error", async () => {
-    let seen: { url: string; auth: string | null } | null = null;
+  it("X-Park fetch: path, changed_since, cursor pages, bearer key; key never in the error", async () => {
+    const seen: { url: string; auth: string | null }[] = [];
+    const pages = [
+      { data: [{ id: "a" }], next_cursor: "c2", has_more: true },
+      { data: [{ id: "b" }], next_cursor: null, has_more: false },
+    ];
     const fake = (async (url: string, init?: RequestInit) => {
-      seen = { url, auth: new Headers(init?.headers).get("authorization") };
-      return new Response(JSON.stringify([{ a: 1 }]), { status: 200 });
+      seen.push({ url, auth: new Headers(init?.headers).get("authorization") });
+      return new Response(JSON.stringify(pages[seen.length - 1]), { status: 200 });
     }) as unknown as typeof fetch;
     const r = await xparkAdapter.fetchChanges({ baseUrl: "https://x-park.test/", apiKey: "xpk_secret", since: "2026-12-02T10:59:00.000Z", limit: 200, fetchImpl: fake });
-    assert.ok(r.ok && r.items.length === 1);
-    assert.equal(seen!.url, "https://x-park.test/api/partner/bookings?limit=200&changed_since=2026-12-02T10%3A59%3A00.000Z");
-    assert.equal(seen!.auth, "Bearer xpk_secret");
+    assert.ok(r.ok && r.items.length === 2 && r.complete);
+    assert.equal(seen[0].url, "https://x-park.test/api/partner/bookings?limit=200&changed_since=2026-12-02T10%3A59%3A00.000Z");
+    assert.equal(seen[1].url, "https://x-park.test/api/partner/bookings?limit=200&changed_since=2026-12-02T10%3A59%3A00.000Z&cursor=c2");
+    assert.equal(seen[0].auth, "Bearer xpk_secret");
+    // page limit → not complete (the cursor continues on the next run)
+    const endless = (async () => new Response(JSON.stringify({ data: [{ id: "x" }], next_cursor: "n", has_more: true }), { status: 200 })) as unknown as typeof fetch;
+    const r2 = await xparkAdapter.fetchChanges({ baseUrl: "https://x-park.test", apiKey: "k", since: null, limit: 9999, maxPages: 3, fetchImpl: endless });
+    assert.ok(r2.ok && r2.items.length === 3 && !r2.complete);
+    // a plain list is not the X-Park format
+    const plain = (async () => new Response("[]", { status: 200 })) as unknown as typeof fetch;
+    const r3 = await xparkAdapter.fetchChanges({ baseUrl: "https://x-park.test", apiKey: "k", since: null, limit: 10, fetchImpl: plain });
+    assert.ok(!r3.ok);
     const denied = (async () => new Response("no", { status: 401 })) as unknown as typeof fetch;
     const e = await getJson("https://x-park.test/x", "xpk_secret", denied);
     assert.ok(!e.ok && e.httpStatus === 401 && !e.error.includes("xpk_secret"));
+  });
+});
+
+// Fawaz's sample answer of GET /api/partner/bookings (fake data, 2026-12-03)
+const SAMPLE = {
+  data: [
+    {
+      id: "bk_demo1", reference: "bk_demo1", operator_id: "prov_demo", product_id: "lst_demo_shuttle", airport: "DUS",
+      status: "confirmed", arrival_at: "2026-12-20T05:30:00.000Z", departure_at: "2026-12-27T21:15:00.000Z",
+      vehicle_registration: "D-AB 1234",
+      customer: { name: "Max Muster", first_name: "Max", last_name: "Muster", email: "max@example.com", phone: "+49 170 0000000" },
+      travellers: 2, price: { total: "64.90", provider_share: "49.92", booking_fee: "2.50", currency: "EUR" },
+      created_at: "2026-12-03T08:00:00.000Z", updated_at: "2026-12-03T09:10:00.000Z", cancellation: null, refund: null,
+    },
+    {
+      id: "bk_demo2", reference: "bk_demo2", operator_id: "prov_demo", product_id: "lst_demo_shuttle", airport: "DUS",
+      status: "cancelled", arrival_at: "2026-12-22T06:00:00.000Z", departure_at: "2026-12-29T18:00:00.000Z",
+      vehicle_registration: "D-CD 5678",
+      customer: { name: "Erika Beispiel", first_name: "Erika", last_name: "Beispiel", email: "erika@example.com", phone: "+49 171 0000000" },
+      travellers: 3, price: { total: "59.90", provider_share: "45.92", booking_fee: "2.50", currency: "EUR" },
+      created_at: "2026-12-01T10:00:00.000Z", updated_at: "2026-12-03T09:20:00.000Z",
+      cancellation: { cancelled_at: "2026-12-03T09:20:00.000Z", reason: "Trip cancelled" },
+      refund: { amount: "59.90", currency: "EUR", refunded_at: "2026-12-03T09:21:00.000Z" },
+    },
+  ],
+  next_cursor: null,
+  has_more: false,
+};
+
+describe("X-Park parse (sample answer)", () => {
+  it("amounts as strings → cents", () => {
+    assert.equal(eurToCents("64.90"), 6490);
+    assert.equal(eurToCents("2.5"), 250);
+    assert.equal(eurToCents("64"), 6400);
+    assert.equal(eurToCents(49.92), 4992);
+    assert.equal(eurToCents("-1"), null);
+    assert.equal(eurToCents("abc"), null);
+  });
+  it("confirmed booking: our price = total − booking fee, commission = price − provider share (20 %)", () => {
+    const p = parseXpark(SAMPLE.data[0]);
+    assert.ok(p.ok);
+    if (!p.ok) return;
+    const b = p.booking;
+    assert.equal(b.externalRef, "bk_demo1");
+    assert.equal(b.status, "active");
+    assert.equal(b.productCode, "lst_demo_shuttle");
+    assert.equal(b.grossCents, 6240);
+    assert.equal(b.commissionCents, 1248); // 20 % of 62.40
+    assert.equal(b.arrivalAt.toISOString(), "2026-12-20T05:30:00.000Z");
+    assert.equal(b.changedAt?.toISOString(), "2026-12-03T09:10:00.000Z");
+    assert.deepEqual([b.firstName, b.lastName, b.email, b.phone, b.plate, b.adults, b.kids], ["Max", "Muster", "max@example.com", "+49 170 0000000", "D-AB 1234", 2, 0]);
+    assert.equal(validateIncoming(b), null);
+    const plan = planSync(b, null, "r1", 2000);
+    assert.ok(plan.action === "create" && plan.fields.priceCents === 6240 && plan.fields.commissionCents === 1248);
+  });
+  it("cancelled with refund → free cancellation", () => {
+    const p = parseXpark(SAMPLE.data[1]);
+    assert.ok(p.ok && p.booking.status === "cancelled" && p.booking.refunded === true);
+  });
+  it("cancelled without refund (yet) → late cancellation", () => {
+    const p = parseXpark({ ...SAMPLE.data[1], refund: null });
+    assert.ok(p.ok && p.booking.refunded === false);
+  });
+  it("rejects what it cannot read, with the X-Park id", () => {
+    const bad = (o: object) => parseXpark({ ...SAMPLE.data[0], ...o });
+    assert.deepEqual(bad({ status: "pending" }), { ok: false, ref: "bk_demo1", error: "Unbekannter Status „pending“" });
+    assert.equal(bad({ arrival_at: "20.12.2026" }).ok, false);
+    assert.equal(bad({ price: { total: "x" } }).ok, false);
+    assert.equal(bad({ price: { total: "10.00", currency: "USD" } }).ok, false);
+    assert.equal(bad({ price: { total: "10.00", provider_share: "20.00", booking_fee: "0" } }).ok, false);
+    assert.deepEqual(parseXpark("x"), { ok: false, ref: null, error: "Eintrag ist kein Objekt" });
+  });
+  it("tolerates missing optional parts (name split, travellers, fee)", () => {
+    const p = parseXpark({ ...SAMPLE.data[0], customer: { name: "Anna Maria TESTimport" }, travellers: null, price: { total: "50.00", currency: "EUR" } });
+    assert.ok(p.ok);
+    if (!p.ok) return;
+    assert.deepEqual([p.booking.firstName, p.booking.lastName, p.booking.adults, p.booking.grossCents, p.booking.commissionCents], ["Anna Maria", "TESTimport", 1, 5000, null]);
+  });
+  it("same id twice in one pull → only the newest version", () => {
+    const a = { externalRef: "x", changedAt: new Date("2026-12-03T09:00:00Z"), v: 1 };
+    const b = { externalRef: "x", changedAt: new Date("2026-12-03T10:00:00Z"), v: 2 };
+    assert.deepEqual(latestPerRef([b, a]).map((i) => i.v), [2]);
+  });
+  it("products of /api/partner/operators, read tolerantly", () => {
+    assert.deepEqual(parseXparkProducts({ data: [{ id: "prov_demo", name: "DUS Valet", products: [{ id: "lst_1", name: "Valet" }, { id: "lst_2", title: "Garage" }] }] }), [
+      { id: "lst_1", name: "Valet", operator: "DUS Valet" },
+      { id: "lst_2", name: "Garage", operator: "DUS Valet" },
+    ]);
+    assert.deepEqual(parseXparkProducts({ id: "prov", listings: [{ id: "lst_3" }] }), [{ id: "lst_3", name: "lst_3", operator: "prov" }]);
+    assert.deepEqual(parseXparkProducts(null), []);
+  });
+});
+
+describe("portal conflict + capacity", () => {
+  const at = (s: string) => new Date(s);
+  it("open conflict until the office records a decision after it", () => {
+    const c = { action: "channel_conflict", createdAt: at("2026-12-03T10:00:00Z"), changes: { reason: { from: null, to: "Storno vom Portal" } } };
+    assert.deepEqual(openConflict([c]), { reason: "Storno vom Portal", at: c.createdAt });
+    assert.equal(openConflict([c, { action: "channel_conflict_resolved", createdAt: at("2026-12-03T11:00:00Z"), changes: {} }]), null);
+    assert.ok(openConflict([{ ...c, createdAt: at("2026-12-03T12:00:00Z") }, { action: "channel_conflict_resolved", createdAt: at("2026-12-03T11:00:00Z"), changes: {} }]));
+    assert.equal(openConflict([]), null);
+  });
+  it("over capacity only when a day holds more cars than spaces", () => {
+    assert.equal(overCapacity([3, 4], 4), null);
+    assert.deepEqual(overCapacity([3, 5, 6], 4), { days: 2, peak: 6 });
+    assert.equal(overCapacity([9], 0), null);
   });
 });
