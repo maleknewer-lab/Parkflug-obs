@@ -2,7 +2,7 @@ import { describe, it } from "vitest";
 import assert from "node:assert/strict";
 import { customerCancelDecision, sameEmail, type CustomerCancelInput } from "../lib/booking/customer-cancel";
 import { planRefunds, refundAccepted, totalRefundable, type RefundablePayment } from "../lib/payments/refund-rules";
-import { bucketFor, clientAddress, hashSubject, RATE_RULES, withinLimit } from "../lib/security/rate-limit-rules";
+import { bucketFor, clientAddress, clientAddressConfig, hashSubject, RATE_RULES, withinLimit } from "../lib/security/rate-limit-rules";
 
 const arrival = new Date("2026-12-10T10:00:00Z");
 const base: CustomerCancelInput = {
@@ -126,10 +126,37 @@ describe("rate limit rules", () => {
     assert.equal(withinLimit(r.limit, r), true);
     assert.equal(withinLimit(r.limit + 1, r), false);
   });
-  it("client address: Cloudflare header first, then forwarded-for", () => {
-    const h = (m: Record<string, string>) => (n: string) => m[n] ?? null;
-    assert.equal(clientAddress(h({ "cf-connecting-ip": "9.9.9.9", "x-forwarded-for": "1.1.1.1" })), "9.9.9.9");
-    assert.equal(clientAddress(h({ "x-forwarded-for": "1.1.1.1, 10.0.0.1" })), "1.1.1.1");
+  const h = (m: Record<string, string>) => (n: string) => m[n] ?? null;
+  it("client address: right-most X-Forwarded-For by default, client-set headers ignored", () => {
+    // Default: X-Forwarded-For, one proxy of ours → the right-most entry; other headers are ignored (S2)
+    assert.equal(clientAddress(h({ "x-forwarded-for": "6.6.6.6, 1.1.1.1" })), "1.1.1.1");
+    assert.equal(clientAddress(h({ "cf-connecting-ip": "9.9.9.9", "x-real-ip": "8.8.8.8", "x-forwarded-for": "1.1.1.1" })), "1.1.1.1");
+    assert.equal(clientAddress(h({ "cf-connecting-ip": "9.9.9.9" })), "unknown");
     assert.equal(clientAddress(h({})), "unknown");
+  });
+
+  it("forged left entries of X-Forwarded-For never change the address", () => {
+    const real = "203.0.113.7";
+    for (const forged of ["1.2.3.4", "1.2.3.4, 5.6.7.8", "x"]) {
+      assert.equal(clientAddress(h({ "x-forwarded-for": `${forged}, ${real}` })), real);
+    }
+  });
+
+  it("two proxies of ours (TRUSTED_PROXY_HOPS=2) → second entry from the right", () => {
+    const cfg = clientAddressConfig({ TRUSTED_PROXY_HOPS: "2" });
+    assert.equal(clientAddress(h({ "x-forwarded-for": "6.6.6.6, 1.1.1.1, 10.0.0.1" }), cfg), "1.1.1.1");
+    assert.equal(clientAddress(h({ "x-forwarded-for": "1.1.1.1" }), cfg), "1.1.1.1");
+  });
+
+  it("CLIENT_IP_HEADER: only that header counts", () => {
+    const cfg = clientAddressConfig({ CLIENT_IP_HEADER: "CF-Connecting-IP" });
+    assert.deepEqual(cfg, { header: "cf-connecting-ip", hops: 1 });
+    assert.equal(clientAddress(h({ "cf-connecting-ip": "9.9.9.9", "x-forwarded-for": "1.1.1.1" }), cfg), "9.9.9.9");
+    assert.equal(clientAddress(h({ "x-forwarded-for": "1.1.1.1" }), cfg), "unknown");
+  });
+
+  it("bad settings fall back to the safe default", () => {
+    assert.deepEqual(clientAddressConfig({ CLIENT_IP_HEADER: "x y", TRUSTED_PROXY_HOPS: "0" }), { header: null, hops: 1 });
+    assert.deepEqual(clientAddressConfig({ TRUSTED_PROXY_HOPS: "abc" }), { header: null, hops: 1 });
   });
 });

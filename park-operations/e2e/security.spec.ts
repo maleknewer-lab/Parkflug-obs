@@ -173,3 +173,26 @@ test.describe("staff pages and roles (server-side)", () => {
     });
   }
 });
+
+test.describe("S3: channels cannot send server secrets elsewhere", () => {
+  test("admin cannot save a channel with a foreign host or a non-channel key variable", async ({ page }) => {
+    test.skip(!hasLogin("admin"), "no admin test login");
+    await loginAs(page, "admin");
+    await page.goto("/admin/channels");
+    const form = page.locator("form").filter({ has: page.locator('select[name="kind"]') }).last();
+    const tryCreate = async (url: string, env: string) => {
+      await form.locator('input[name="name"]').fill("E2E TEST Kanal");
+      await form.locator('select[name="kind"]').selectOption("XPARK");
+      await form.locator('select[name="intake"]').selectOption("API_PULL");
+      await form.locator('input[name="apiBaseUrl"]').fill(url);
+      await form.locator('input[name="apiKeyEnv"]').fill(env);
+      await form.locator('button[type="submit"]').click();
+      await page.waitForLoadState("networkidle");
+    };
+    await tryCreate("https://attacker.example", "XPARK_API_KEY_E2E");
+    expect(page.url()).toContain("error=");
+    await tryCreate("https://x-parkairport.de", "AUTH_SECRET");
+    expect(page.url()).toContain("error=");
+    await expect(page.locator("body")).not.toContainText("E2E TEST Kanal");
+  });
+});

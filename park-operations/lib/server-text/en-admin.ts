@@ -119,8 +119,13 @@ const exact: Record<string, string> = {
   "Eingangsweg ungültig": "Invalid intake",
   "Provision: Prozent zwischen 0 und 100 (z. B. 20 oder 12,5)": "Commission: percent between 0 and 100 (e.g. 20 or 12.5)",
   "API-Adresse: nur https://…": "API address: https://… only",
-  "Variable für den API-Schlüssel: nur Großbuchstaben, Ziffern und _ (z. B. XPARK_API_KEY_DUS)":
-    "Variable for the API key: only capital letters, digits and _ (e.g. XPARK_API_KEY_DUS)",
+  "Variable für den API-Schlüssel: muss mit XPARK_API_KEY_ oder CHANNEL_API_KEY_ beginnen (z. B. XPARK_API_KEY_DUS)":
+    "Variable for the API key: must start with XPARK_API_KEY_ or CHANNEL_API_KEY_ (e.g. XPARK_API_KEY_DUS)",
+  "API-Adresse: für diese Art ist nur der Server des Portals erlaubt (X-Park: https://x-parkairport.de)":
+    "API address: only the portal's own server is allowed for this type (X-Park: https://x-parkairport.de)",
+  "API-Adresse ist für dieses Portal nicht erlaubt": "API address is not allowed for this portal",
+  "Variable für den API-Schlüssel ist nicht erlaubt (XPARK_API_KEY_… / CHANNEL_API_KEY_…)":
+    "Variable for the API key is not allowed (XPARK_API_KEY_… / CHANNEL_API_KEY_…)",
   "Notiz: höchstens 500 Zeichen": "Note: at most 500 characters",
   // automatic intake (run log, problems, blockers, adapter errors)
   "Buchungsnummer fehlt oder ungültig": "Booking number missing or invalid",

@@ -8,8 +8,8 @@ export function LoginForm({ initialError }: { initialError?: string }) {
   const [state, action, pending] = useActionState<LoginState, FormData>(loginAction, { error: initialError });
 
   const t = useTranslations("login");
-  // the server returns the key "wrong" for wrong credentials; other texts are shown as they come
-  const error = state.error === "wrong" ? t("wrong") : state.error;
+  // the server returns the key "wrong" for wrong credentials, "tooMany" after too many failed logins; other texts are shown as they come
+  const error = state.error === "wrong" ? t("wrong") : state.error === "tooMany" ? t("tooMany") : state.error;
   return (
     <form action={action} className="card pad" style={{ display: "grid", gap: 10 }}>
       <label className="field">

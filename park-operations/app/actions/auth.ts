@@ -1,6 +1,6 @@
 "use server";
 
-import { AuthError } from "next-auth";
+import { AuthError, CredentialsSignin } from "next-auth";
 import { auth, signIn, signOut } from "@/auth";
 import { endShift } from "@/lib/shifts";
 
@@ -14,6 +14,7 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
       redirectTo: "/", // "/" sends each role to its own home page
     });
   } catch (e) {
+    if (e instanceof CredentialsSignin && e.code === "too_many") return { error: "tooMany" }; // S1
     if (e instanceof AuthError) return { error: "wrong" }; // translated in the login form
     throw e; // the redirect after a successful login is thrown too — must pass through
   }

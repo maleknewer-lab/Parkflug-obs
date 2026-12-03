@@ -5,6 +5,7 @@ import {
   commissionFor,
   formatPercentBp,
   parseChannelForm,
+  isAllowedApiUrl,
   parseEnvName,
   parsePercentBp,
   statementCsv,
@@ -54,6 +55,26 @@ describe("parseChannelForm", () => {
     assert.equal(parse({ commission: "120" }).ok, false);
     assert.equal(parse({ apiBaseUrl: "http://x-park.test" }).ok, false);
     assert.equal(parse({ apiKeyEnv: "xpk_secret" }).ok, false);
+  });
+  it("S3: X-Park only with its own server, key names only with a channel prefix", () => {
+    const x = (o: Record<string, string>) => parse({ kind: "XPARK", intake: "API_PULL", ...o });
+    assert.equal(x({ apiBaseUrl: "https://x-parkairport.de", apiKeyEnv: "XPARK_API_KEY_DUS" }).ok, true);
+    assert.equal(x({ apiBaseUrl: "https://attacker.example" }).ok, false);
+    assert.equal(parse({ apiBaseUrl: "https://api.parkos.example" }).ok, false); // no portal host released yet
+    for (const name of ["AUTH_SECRET", "STRIPE_SECRET_KEY", "DATABASE_URL", "SMTP_PASSWORD", "XPARK_API_KEY", "CRON_SECRET"]) {
+      assert.equal(parseEnvName(name), undefined, name);
+    }
+    assert.equal(parseEnvName("CHANNEL_API_KEY_PARKOS"), "CHANNEL_API_KEY_PARKOS");
+  });
+  it("isAllowedApiUrl: exact host, https, default port, no user info", () => {
+    assert.equal(isAllowedApiUrl("https://x-parkairport.de", "XPARK"), true);
+    assert.equal(isAllowedApiUrl("https://www.x-parkairport.de/", "XPARK"), true);
+    for (const u of ["http://x-parkairport.de", "https://x-parkairport.de:8443", "https://u:p@x-parkairport.de",
+      "https://x-parkairport.de.evil.example", "https://evil.example/x-parkairport.de", "nonsense"]) {
+      assert.equal(isAllowedApiUrl(u, "XPARK"), false, u);
+    }
+    assert.equal(isAllowedApiUrl("https://x-parkairport.de", "PORTAL"), false);
+    assert.equal(isAllowedApiUrl("https://x-parkairport.de", "OTHER"), false);
   });
 });
 

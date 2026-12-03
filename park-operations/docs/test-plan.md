@@ -39,7 +39,7 @@ E2E_FAHRER_EMAIL=… E2E_FAHRER_PASSWORD=… npm run e2e
 ```
 
 Staging limits: the app allows 20 website bookings per hour per address; one full run creates about 6. Tests that
-would lock real logins (`zz-known-issues`) run locally only.
+would lock real logins (`zz-login-limit`) run locally only.
 
 ---
 
@@ -61,8 +61,8 @@ Status: ✅ done · 🟡 in progress · ⬜ open. "Auto" = Playwright/unit test 
 | 1.8 | Cron endpoints without / with a wrong secret → 401; Stripe and WhatsApp webhooks without a valid signature refused; invoice PDF/export need a login | Auto | ✅ |
 | 1.9 | Visitor → login; Fahrer and Büro cannot open admin-only pages or the invoice export | Auto | ✅ |
 | 1.10 | **Online payment on staging** (Stripe test mode): card `4242…` → confirmed only after the webhook; declined card `4000 0000 0000 0002` → stays unconfirmed, no booking confirmed; payment abandoned → expires after `unpaidHoldMinutes`; Back from the Stripe step; free cancellation → refund visible in Stripe; staff cancel of a paid booking → refund | Auto (staging only, needs Stripe test keys) + Manual | ⬜ |
-| 1.11 | Fix the open findings S1–S5 (§5), each with a test | code | ⬜ |
-| 1.12 | Live checks on staging: does a client-sent `CF-Connecting-IP` / `X-Real-IP` reach the app (S2)? encoded admin paths (`/admin/%72ates`) → login / 404; Büro sees no invoice numbers in the booking history | Manual (curl) | ⬜ |
+| 1.11 | Fix the open findings S1–S5 (§5), each with a test | code | 🟡 S1–S3 fixed 2026-12-03; S4 (decision Fawaz), S5 open |
+| 1.12 | Live checks on staging: **right after the S2 deploy** open `/api/security/client-address` as admin → "detected" = your own address; again with forged `X-Forwarded-For` / `X-Real-IP` / `CF-Connecting-IP` → unchanged (else set `TRUSTED_PROXY_HOPS` / `CLIENT_IP_HEADER`); encoded admin paths (`/admin/%72ates`) → login / 404; Büro sees no invoice numbers in the booking history | Manual (curl) | ⬜ |
 
 ### P2 — Daily operations journeys
 
@@ -100,9 +100,9 @@ Status: ✅ done · 🟡 in progress · ⬜ open. "Auto" = Playwright/unit test 
 
 - A bug or finding gets an id, severity (critical / high / medium / low), the steps to reproduce and a status here
   (or as a GitHub issue that links here). No real customer data in reports or screenshots.
-- Every fix comes with a test that fails before and passes after the fix. Open security findings that can be shown in the
-  browser have a `test.fail()` test in `e2e/zz-known-issues.spec.ts`; when the fix lands, Playwright reports it as
-  "passed unexpectedly" → remove the `test.fail()` line.
+- Every fix comes with a test that fails before and passes after the fix. An open finding that can be shown in the
+  browser may get a test marked `test.fail()` (describes the wanted behaviour); when the fix lands, Playwright reports it
+  as "passed unexpectedly" → remove the `test.fail()` line.
 - **Exit criteria for go-live:** no open critical / high finding, all P1 and P2 checks ✅, the production security test
   (§4) passed, backup restore tested, Fawaz's acceptance day done.
 
@@ -134,9 +134,9 @@ payment methods cannot be forged from outside (confirmed by `security.spec.ts`).
 
 | Id | Sev. | Finding | Where | Fix idea | Status |
 |---|---|---|---|---|---|
-| S1 | **high** | Staff login has no rate limit / lockout → passwords can be guessed without limit | `auth.ts` authorize, `app/actions/auth.ts` | limit per client + per e-mail (e.g. 10 / 15 min), log failures | open (known-issue test) |
-| S2 | medium | Rate limits take the client address from headers a client can set (`x-real-ip`, left-most `x-forwarded-for`, `cf-connecting-ip` without Cloudflare) → every per-client limit can be bypassed; without any header all visitors share one bucket | `lib/security/rate-limit-rules.ts` `clientAddress` | trust only the header of the real proxy (env setting), right-most XFF entry | open |
-| S3 | medium | An admin (or a stolen admin session) can make a channel send ANY server secret (e.g. `AUTH_SECRET`, `STRIPE_SECRET_KEY`) as Bearer token to any https host | `lib/channels/index.ts` `parseEnvName`, channel API URL | allow only `XPARK_API_KEY_*` / `CHANNEL_KEY_*` names; pin hosts per adapter | open |
+| S1 | **high** | Staff login has no rate limit / lockout → passwords can be guessed without limit | `auth.ts` authorize, `app/actions/auth.ts` | failed logins limited: 10 / 15 min per e-mail, 20 / 15 min per client; while locked even the right password is refused ("Zu viele fehlgeschlagene Anmeldungen") | **fixed 2026-12-03** (`e2e/zz-login-limit.spec.ts`) |
+| S2 | medium | Rate limits take the client address from headers a client can set (`x-real-ip`, left-most `x-forwarded-for`, `cf-connecting-ip` without Cloudflare) → every per-client limit can be bypassed; without any header all visitors share one bucket | `lib/security/rate-limit-rules.ts` `clientAddress` | only the right-most `X-Forwarded-For` entry (`TRUSTED_PROXY_HOPS`) or the ONE header named in `CLIENT_IP_HEADER`; admin check `/api/security/client-address` | **fixed 2026-12-03** (unit tests) — confirm on each server (1.12, §4) |
+| S3 | medium | An admin (or a stolen admin session) can make a channel send ANY server secret (e.g. `AUTH_SECRET`, `STRIPE_SECRET_KEY`) as Bearer token to any https host | `lib/channels/index.ts` `parseEnvName`, channel API URL | key variable must start with `XPARK_API_KEY_` / `CHANNEL_API_KEY_`; API host pinned per kind (`CHANNEL_API_HOSTS`, X-Park: x-parkairport.de); checked on save AND before every call | **fixed 2026-12-03** (unit + `security.spec`) |
 | S4 | medium | A script can fill the lot online with fake "Bar vor Ort" bookings (confirmed at once, count toward capacity) and send branded e-mails to any address | `app/actions/public-booking.ts` | bot protection (e.g. Turnstile), cap open bookings per e-mail / phone, office sees new website bookings | open — decision Fawaz |
 | S5 | low/med | E-mail links take their host from the request when `PUBLIC_APP_URL` and `AUTH_URL` are both unset (forged `X-Forwarded-Host`) | `lib/app-url.ts` | require `PUBLIC_APP_URL` in production | open (config check in §4) |
 | S6 | low | Lot-full / shuttle check and insert are not atomic → two parallel bookings can take the last space | `public-booking.ts` | lock per location inside the transaction | open |
@@ -163,3 +163,4 @@ brands; e-mail templates escape all values; CSV formula injection blocked; raw S
 |---|---|---|---|
 | 2026-12-03 | local (dev + Postgres 16, fake seed) | Playwright P1: 23 tests desktop + 1 phone; known issue S1 confirmed | all pass; S1 reproduced (13th wrong login still gets the normal answer) |
 | 2026-12-03 | code | two independent security reviews (public/money, staff/access) | 15 findings, none critical (§5) |
+| 2026-12-03 | local | S1–S3 fixed; 497 unit tests, Playwright 26 desktop + 1 phone | all pass |

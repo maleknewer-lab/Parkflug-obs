@@ -49,11 +49,41 @@ export function formatPercentBp(bp: number): string {
   return String(bp / 100).replace(".", ",");
 }
 
-/** Environment variable NAME for a channel's API key (the key itself never enters the database). */
+/**
+ * Environment variable NAME for a channel's API key (the key itself never enters the database).
+ * S3 (docs/test-plan.md): only names with a channel prefix are allowed, so a channel can never be pointed
+ * at another server secret (AUTH_SECRET, STRIPE_SECRET_KEY, DATABASE_URL …) and send it to a portal.
+ */
+const CHANNEL_KEY_NAME = /^(XPARK_API_KEY|CHANNEL_API_KEY)_[A-Z0-9][A-Z0-9_]{0,47}$/;
+
+export const isChannelKeyName = (name: string) => CHANNEL_KEY_NAME.test(name);
+
 export function parseEnvName(input: string): string | null | undefined {
   const s = input.trim();
   if (s === "") return null;
-  return /^[A-Z][A-Z0-9_]{2,63}$/.test(s) ? s : undefined;
+  return isChannelKeyName(s) ? s : undefined;
+}
+
+/**
+ * API servers a channel may call, per kind (S3): the key is only ever sent to the portal's own host.
+ * A new portal gets its hosts here together with its adapter.
+ */
+export const CHANNEL_API_HOSTS: Record<ChannelKind, readonly string[]> = {
+  XPARK: ["x-parkairport.de", "www.x-parkairport.de"],
+  PORTAL: [],
+};
+
+/** True when `url` is https on one of the kind's hosts (default port, no user/password in the address). */
+export function isAllowedApiUrl(url: string, kind: string): boolean {
+  const hosts = CHANNEL_API_HOSTS[kind as ChannelKind];
+  if (!hosts) return false;
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  return u.protocol === "https:" && u.port === "" && u.username === "" && u.password === "" && hosts.includes(u.hostname);
 }
 
 export type ParseResult<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -72,8 +102,13 @@ export function parseChannelForm(get: (name: string) => string): ParseResult<Cha
   if (url !== "" && (!/^https:\/\/[^\s]+$/.test(url) || url.length > 200)) {
     return { ok: false, error: "API-Adresse: nur https://…" };
   }
+  if (url !== "" && !isAllowedApiUrl(url, kind)) {
+    return { ok: false, error: "API-Adresse: für diese Art ist nur der Server des Portals erlaubt (X-Park: https://x-parkairport.de)" };
+  }
   const env = parseEnvName(val("apiKeyEnv"));
-  if (env === undefined) return { ok: false, error: "Variable für den API-Schlüssel: nur Großbuchstaben, Ziffern und _ (z. B. XPARK_API_KEY_DUS)" };
+  if (env === undefined) {
+    return { ok: false, error: "Variable für den API-Schlüssel: muss mit XPARK_API_KEY_ oder CHANNEL_API_KEY_ beginnen (z. B. XPARK_API_KEY_DUS)" };
+  }
   const note = val("note");
   if (note.length > 500) return { ok: false, error: "Notiz: höchstens 500 Zeichen" };
   return {
