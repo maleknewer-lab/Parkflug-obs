@@ -10,12 +10,11 @@ import { withContact } from "@/lib/booking/contact";
 import { db } from "@/lib/db";
 import { formatBerlin } from "@/lib/pricing";
 import { formatEuro } from "@/lib/rates/form";
+import { getTranslations } from "next-intl/server";
 import { Pager } from "./pager";
 
-const STATUS = { unconfirmed: "Unbestätigt", confirmed: "Bestätigt", cancelled: "Storniert" } as const;
 const STATUS_CHIP = { unconfirmed: "amber", confirmed: "ok", cancelled: "warn" } as const;
-const SOURCE = { WEBSITE: "Website", PHONE: "Telefon / WhatsApp", PARTNER_PORTAL: "Partner-Portal", XPARK: "X-Park" } as const;
-const TABS: [string, string][] = [["", "Alle"], ["confirmed", "Bestätigt"], ["unconfirmed", "Unbestätigt"], ["cancelled", "Storniert"]];
+const TABS = ["", "confirmed", "unconfirmed", "cancelled"] as const;
 
 // Bookings list (admin + dispo), laid out like the prototype: header with "+ Neue Buchung", search + status tabs,
 // one table. Default view = upcoming bookings. Server component, no client JS.
@@ -25,6 +24,8 @@ export default async function BookingsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const me = await requireOffice();
+  const t = await getTranslations("adminBookings");
+  const ta = await getTranslations("admin");
   const sp = await searchParams;
   const f = parseListParams(sp);
   const allowed = await allowedBrandIds(me.id);
@@ -73,15 +74,15 @@ export default async function BookingsPage({
     <div className="page">
       <div className="ui-ph">
         <div>
-          <h1>Buchungen</h1>
-          <p>{total} {total === 1 ? "Buchung" : "Buchungen"}</p>
+          <h1>{t("title")}</h1>
+          <p>{t("count", { n: total })}</p>
         </div>
-        <Link className="btn go" href="/admin/bookings/new">+ Neue Buchung</Link>
+        <Link className="btn go" href="/admin/bookings/new">{t("newBooking")}</Link>
       </div>
 
       {customer && (
         <div className="ui-banner" style={{ background: "var(--brand-soft, #e6eaf2)", color: "var(--brand, #2f4a7d)" }}>
-          Kunde: <b>{customer.firstName} {customer.lastName}</b> · <Link href="/admin/bookings">Filter entfernen</Link>
+          {t("customerFilter")} <b>{customer.firstName} {customer.lastName}</b> · <Link href="/admin/bookings">{t("removeFilter")}</Link>
         </div>
       )}
 
@@ -89,25 +90,25 @@ export default async function BookingsPage({
         {f.customerId && <input type="hidden" name="customer" value={f.customerId} />}
         {f.status && <input type="hidden" name="status" value={f.status} />}
         <div className="ui-bar">
-          <input className="ui-inp ui-search" type="search" name="q" defaultValue={f.q} aria-label="Suche"
-            placeholder="Suchen: Code, Name, Kennzeichen, E-Mail, Telefon" />
-          <select className="ui-inp" name="scope" defaultValue={f.scope} aria-label="Zeitraum" style={{ width: "auto" }}>
-            <option value="upcoming">Anstehend (ab heute)</option>
-            <option value="past">Vergangen</option>
-            <option value="all">Alle</option>
+          <input className="ui-inp ui-search" type="search" name="q" defaultValue={f.q} aria-label={t("searchLabel")}
+            placeholder={t("searchPlaceholder")} />
+          <select className="ui-inp" name="scope" defaultValue={f.scope} aria-label={t("scopeLabel")} style={{ width: "auto" }}>
+            <option value="upcoming">{t("scopeUpcoming")}</option>
+            <option value="past">{t("scopePast")}</option>
+            <option value="all">{ta("all")}</option>
           </select>
-          <button className="btn" type="submit">Suchen</button>
-          <Link className="btn soft" href="/admin/bookings">Zurücksetzen</Link>
+          <button className="btn" type="submit">{ta("search")}</button>
+          <Link className="btn soft" href="/admin/bookings">{t("reset")}</Link>
         </div>
 
         <details className="ui-details card pad" open={moreOpen}>
-          <summary>Mehr Filter</summary>
+          <summary>{t("moreFilters")}</summary>
           <div className="ui-kgrid" style={{ paddingTop: 10 }}>
             {brands.length > 1 && (
               <label className="ui-field">
-                <span>Marke</span>
+                <span>{ta("brand")}</span>
                 <select className="ui-inp" name="brand" defaultValue={f.brandId ?? ""}>
-                  <option value="">Alle</option>
+                  <option value="">{ta("all")}</option>
                   {brands.map((b) => (
                     <option key={b.id} value={b.id}>{b.name}</option>
                   ))}
@@ -115,35 +116,35 @@ export default async function BookingsPage({
               </label>
             )}
             <label className="ui-field">
-              <span>Zahlung</span>
+              <span>{t("payment")}</span>
               <select className="ui-inp" name="paid" defaultValue={f.paid ?? ""}>
-                <option value="">Alle</option>
-                <option value="paid">Bezahlt</option>
-                <option value="open">Offen</option>
+                <option value="">{ta("all")}</option>
+                <option value="paid">{t("paidOpt")}</option>
+                <option value="open">{t("openOpt")}</option>
               </select>
             </label>
             <label className="ui-field">
-              <span>Datum bezieht sich auf</span>
+              <span>{t("dateField")}</span>
               <select className="ui-inp" name="field" defaultValue={f.dateField}>
-                <option value="arrival">Anreise</option>
-                <option value="departure">Abreise</option>
+                <option value="arrival">{t("arrival")}</option>
+                <option value="departure">{t("departure")}</option>
               </select>
             </label>
             <label className="ui-field">
-              <span>Von</span>
+              <span>{t("from")}</span>
               <input className="ui-inp" type="date" name="from" defaultValue={f.from ?? ""} />
             </label>
             <label className="ui-field">
-              <span>Bis</span>
+              <span>{t("to")}</span>
               <input className="ui-inp" type="date" name="to" defaultValue={f.to ?? ""} />
             </label>
           </div>
         </details>
       </form>
 
-      <nav className="ui-seg" aria-label="Status">
-        {TABS.map(([k, label]) => (
-          <Link key={k || "all"} href={tabHref(k)} className={(f.status ?? "") === k ? "on" : ""}>{label}</Link>
+      <nav className="ui-seg" aria-label={t("statusLabel")}>
+        {TABS.map((k) => (
+          <Link key={k || "all"} href={tabHref(k)} className={(f.status ?? "") === k ? "on" : ""}>{k ? ta(`status_${k}`) : ta("all")}</Link>
         ))}
       </nav>
 
@@ -151,18 +152,18 @@ export default async function BookingsPage({
         <table className="ui-tbl">
           <thead>
             <tr>
-              <th>Nr.</th>
-              <th>Kunde</th>
-              <th>Fahrzeug</th>
-              <th>Zeitraum</th>
-              <th>Tarif · Quelle</th>
-              <th>Status</th>
-              <th className="r">Preis</th>
+              <th>{t("colNo")}</th>
+              <th>{t("colCustomer")}</th>
+              <th>{t("colVehicle")}</th>
+              <th>{t("colPeriod")}</th>
+              <th>{t("colRateSource")}</th>
+              <th>{t("colStatus")}</th>
+              <th className="r">{t("colPrice")}</th>
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 && (
-              <tr><td colSpan={7} className="ui-meta" style={{ padding: 18 }}>Keine Buchungen gefunden.</td></tr>
+              <tr><td colSpan={7} className="ui-meta" style={{ padding: 18 }}>{t("empty")}</td></tr>
             )}
             {rows.map(withContact).map((b) => (
               <tr key={b.id} className={b.status === "cancelled" ? "ui-dim" : ""}>
@@ -175,16 +176,16 @@ export default async function BookingsPage({
                   {b.customer.phone && <div><a className="tel" href={`tel:${b.customer.phone}`}>{b.customer.phone}</a></div>}
                   {(b.customerNote || b.internalNote) && (
                     <div className="ui-chips">
-                      {b.customerNote && <span className="ui-chip amber">Kunden-Hinweis</span>}
-                      {b.internalNote && <span className="ui-chip violet">Intern</span>}
+                      {b.customerNote && <span className="ui-chip amber">{t("chipCustomerNote")}</span>}
+                      {b.internalNote && <span className="ui-chip violet">{t("chipInternal")}</span>}
                     </div>
                   )}
                 </td>
                 <td>
                   <span className="ui-plate">{b.plate}</span>
                   <div className="ui-meta">
-                    {b.adults + b.kids} {b.adults + b.kids === 1 ? "Person" : "Personen"}
-                    {b.seatBaby + b.seatKind + b.seatBoost > 0 ? ` · ${b.seatBaby + b.seatKind + b.seatBoost} Sitz(e)` : ""}
+                    {t("persons", { n: b.adults + b.kids })}
+                    {b.seatBaby + b.seatKind + b.seatBoost > 0 ? ` · ${t("seats", { n: b.seatBaby + b.seatKind + b.seatBoost })}` : ""}
                   </div>
                 </td>
                 <td style={{ whiteSpace: "nowrap", fontSize: 13 }} className="ui-mono">
@@ -194,11 +195,11 @@ export default async function BookingsPage({
                 </td>
                 <td>
                   {b.rate.name}
-                  <div className="ui-meta">{b.brand.name} · {SOURCE[b.source]}</div>
+                  <div className="ui-meta">{b.brand.name} · {ta(`source_${b.source}`)}</div>
                 </td>
                 <td>
-                  <span className={`ui-chip ${STATUS_CHIP[b.status]}`}>{STATUS[b.status]}</span>
-                  {b.paid && <div className="ui-chips"><span className="ui-chip ok">bezahlt</span></div>}
+                  <span className={`ui-chip ${STATUS_CHIP[b.status]}`}>{ta(`status_${b.status}`)}</span>
+                  {b.paid && <div className="ui-chips"><span className="ui-chip ok">{ta("paid")}</span></div>}
                 </td>
                 <td className="r ui-price">{formatEuro(b.priceCents)} €</td>
               </tr>
