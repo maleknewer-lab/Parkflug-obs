@@ -20,7 +20,7 @@ a result line; a finding gets an id (S… for security, B… for bugs) and a sta
 
 | Environment | What runs there | Rules |
 |---|---|---|
-| **Local** (developer / Claude session) | unit tests (`npm test`), Playwright E2E (`npm run e2e`) against `npm run dev` + local Postgres with the fake seed | anything goes; the E2E setup clears the rate-limit table |
+| **Local** (developer / Claude session) | unit tests (`npm test`), Playwright E2E (`npm run e2e`) against `npm run dev` + local Postgres with the fake seed | anything goes; the E2E setup clears the rate-limit table and gives the test brand a fake company (prefix `TE`) if it has none |
 | **Staging** (Render) | the same Playwright suite with `E2E_BASE_URL`, plus the manual checks (Stripe test mode, e-mails in test mode, phones) | fake data only: e-mails `@example.test`, last names `TEST…`; Stripe test cards; never `MESSAGES_ALLOW_LIVE` |
 | **Production** (paid Hetzner server, Phase 9) | **the full security test again** (§4) before customers are let in, then the read-only checks after each deploy | no test bookings with real money; test data removed before go-live |
 
@@ -37,6 +37,8 @@ E2E_BASE_URL=https://<staging host> \
 E2E_ADMIN_EMAIL=… E2E_ADMIN_PASSWORD=… E2E_DISPO_EMAIL=… E2E_DISPO_PASSWORD=… \
 E2E_FAHRER_EMAIL=… E2E_FAHRER_PASSWORD=… npm run e2e
 ```
+
+P2 on staging needs the test brand's company with an invoice prefix (Firmen) and an outdoor rate named like `E2E_RATE_NAME` (default "Shuttle Außenparkplatz"; brand name `E2E_BRAND_NAME`, register `E2E_COMPANY_NAME`). The P2 tests create staff bookings with past dates (TEST data), collect test cash and close the day's register of that company: run them on staging only.
 
 Staging limits: the app allows 20 website bookings per hour per address; one full run creates about 6. Tests that
 would lock real logins (`zz-login-limit`) run locally only.
@@ -68,10 +70,10 @@ Status: ✅ done · 🟡 in progress · ⬜ open. "Auto" = Playwright/unit test 
 
 | # | Check | How | Status |
 |---|---|---|---|
-| 2.1 | Admin: new booking, edit (dates / persons / rate) → Preisprüfung shows the difference, apply; history old → new | Auto | ⬜ |
-| 2.2 | Driver app: check-in with space, km, signature, cash → Tageskasse shows it; steps; check-out; overdue car → late fee → storno + new invoice | Auto | ⬜ |
-| 2.3 | Tageskasse: handover never above the cash held; day closing cannot be edited; Büro only today | Auto | ⬜ |
-| 2.4 | Invoices: created on payment / check-in / check-out; numbers gap-free; storno on free cancellation; PDF opens; monthly ZIP + CSV totals = KPI | Auto + Manual (open the PDF / CSV) | ⬜ |
+| 2.1 | Admin: new booking, edit (dates / persons / rate) → Preisprüfung shows the difference, apply; history old → new | Auto `operations.spec` | ✅ local |
+| 2.2 | Driver app: check-in with space, km, signature, cash → Tageskasse shows it; steps; check-out; overdue car → late fee → storno + new invoice | Auto `operations.spec` (incl. check-in refused without signature, check-out refused without "Betrag erhalten") | ✅ local |
+| 2.3 | Tageskasse: handover never above the cash held; day closing cannot be edited; Büro only today | Auto: handover above the held cash refused, handover saved, Fahrer has no closing form, Büro closes with difference 0 | ✅ local (Büro on another day: manual) |
+| 2.4 | Invoices: created on payment / check-in / check-out; numbers gap-free; storno on free cancellation; PDF opens; monthly ZIP + CSV totals = KPI | Auto: invoice at check-in, storno + new invoice after the late fee (amount = booking total), storno on free cancellation, numbers gap-free per prefix, PDF and ZIP download | ✅ local; Manual: read the PDF / CSV in Excel |
 | 2.5 | E-mails in test mode: confirmation with QR, invoice, cancellation, handover protocol; not-listed address → "übersprungen"; not in spam (Gmail / Outlook) | Manual | ⬜ |
 | 2.6 | X-Park import with the fake sample (new / changed / cancelled / unmapped product) | unit tests exist; Manual on staging with the real key | ⬜ |
 
@@ -164,3 +166,4 @@ brands; e-mail templates escape all values; CSV formula injection blocked; raw S
 | 2026-12-03 | local (dev + Postgres 16, fake seed) | Playwright P1: 23 tests desktop + 1 phone; known issue S1 confirmed | all pass; S1 reproduced (13th wrong login still gets the normal answer) |
 | 2026-12-03 | code | two independent security reviews (public/money, staff/access) | 15 findings, none critical (§5) |
 | 2026-12-03 | local | S1–S3 fixed; 497 unit tests, Playwright 26 desktop + 1 phone | all pass |
+| 2026-12-03 | local | P2 operations (2.1–2.4): 5 new tests; whole suite 31 desktop + 1 phone, P2 run twice | all pass. One test bug found and fixed (the invoice-gap check read whole cells); the invoice numbers in the database were gap-free |
