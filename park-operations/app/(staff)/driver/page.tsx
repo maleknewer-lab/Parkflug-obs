@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 import { allowedBrandIds } from "@/lib/booking/auth";
 import { isValidBookingCode, normalizeBookingCode } from "@/lib/booking/code";
@@ -17,15 +18,11 @@ import { FlightChip, Notes, openOf, personsText, SeatChips, Tel, timeOf } from "
 
 export const dynamic = "force-dynamic";
 
-const SERVICE = { SHUTTLE: "Shuttle", VALET: "Valet" } as const;
-const LOTS: { key: LotFilter; label: string }[] = [
-  { key: "alle", label: "Alle" },
-  { key: "GARAGE", label: "Parkhaus" },
-  { key: "OUTDOOR", label: "Außenparkplatz" },
-];
+const LOTS: LotFilter[] = ["alle", "GARAGE", "OUTDOOR"];
 
 export default async function DriverHome({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const me = await requirePath("/driver");
+  const [t, tt, ta] = await Promise.all([getTranslations("driver"), getTranslations("transfers"), getTranslations("admin")]);
   const sp = await searchParams;
   const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)?.trim() ?? "";
 
@@ -35,7 +32,7 @@ export default async function DriverHome({ searchParams }: { searchParams: Promi
     // typed code, or the manage link a hand scanner / the camera read from the QR code
     const code = bookingCodeFromScan(rawCode.slice(0, 200)) ?? normalizeBookingCode(rawCode.slice(0, 30));
     if (isValidBookingCode(code)) redirect(`/driver/${code}`);
-    codeError = "Ungültige Buchungsnummer";
+    codeError = t("invalidCode");
   }
 
   const dir = first(sp.d) === "out" ? "out" : "in";
@@ -67,35 +64,35 @@ export default async function DriverHome({ searchParams }: { searchParams: Promi
       <div className="drv">
         <div className="ph">
           <div>
-            <h1>Hallo {me.name.split(" ")[0]}</h1>
+            <h1>{t("hello", { name: me.name.split(" ")[0] })}</h1>
             <p>{new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", weekday: "long", day: "numeric", month: "long" }).format(now)}</p>
           </div>
         </div>
 
         <div className="drv-tools">
           <div className="seg wide">
-            <Link className={dir === "in" ? "on" : ""} href={href({ d: "in" })}>Ankunft · {openIn} offen</Link>
-            <Link className={dir === "out" ? "on" : ""} href={href({ d: "out" })}>Abholung · {openOut} offen</Link>
+            <Link className={dir === "in" ? "on" : ""} href={href({ d: "in" })}>{t("arrivalOpen", { n: openIn })}</Link>
+            <Link className={dir === "out" ? "on" : ""} href={href({ d: "out" })}>{t("pickupOpen", { n: openOut })}</Link>
           </div>
           <div className="seg wide">
             {LOTS.map((l) => (
-              <Link key={l.key} className={lot === l.key ? "on" : ""} href={href({ lot: l.key })}>
-                {l.label} · {lotCount(l.key)}
+              <Link key={l} className={lot === l ? "on" : ""} href={href({ lot: l })}>
+                {l === "alle" ? ta("all") : ta(`lot_${l}`)} · {lotCount(l)}
               </Link>
             ))}
           </div>
           <form method="get" className="scanrow">
-            <input aria-label="Buchungsnummer" className="inp mono" name="code" placeholder="QR scannen / Buchungsnr." autoCapitalize="characters" autoComplete="off" />
-            <button className="btn" type="submit">Öffnen</button>
+            <input aria-label={t("codeLabel")} className="inp mono" name="code" placeholder={t("codePlaceholder")} autoCapitalize="characters" autoComplete="off" />
+            <button className="btn" type="submit">{t("open")}</button>
             <QrScanButton />
           </form>
         </div>
 
         {errorMsg && <div className="banner warn" role="alert">{errorMsg}</div>}
-        {cashDue > 0 && <div className="banner warn">Heute bar zu kassieren: {formatEuro(cashDue)} €</div>}
+        {cashDue > 0 && <div className="banner warn">{t("cashDue", { amount: formatEuro(cashDue) })}</div>}
 
         <div className="jobs">
-          {rows.length === 0 && <div className="card empty">{dir === "in" ? "Heute keine Ankünfte." : "Heute keine Abholungen."}</div>}
+          {rows.length === 0 && <div className="card empty">{dir === "in" ? t("noArrivals") : t("noPickups")}</div>}
           {rows.map((r) => {
             const b = r.booking;
             return (
@@ -103,21 +100,21 @@ export default async function DriverHome({ searchParams }: { searchParams: Promi
                 <div className="r1">
                   <span className="t">{timeOf(r.at)}</span>
                   {b.status === "unconfirmed" ? (
-                    <span className="chip warn">unbestätigt</span>
+                    <span className="chip warn">{tt("unconfirmed")}</span>
                   ) : r.done ? (
-                    <span className="chip ok"><i></i>erledigt</span>
+                    <span className="chip ok"><i></i>{t("done")}</span>
                   ) : r.overdue ? (
-                    <span className="chip bad">überfällig</span>
+                    <span className="chip bad">{tt("overdue")}</span>
                   ) : r.late ? (
-                    <span className="chip bad">verspätet</span>
+                    <span className="chip bad">{t("late")}</span>
                   ) : (
-                    <span className="chip info">{r.dir === "in" ? "Check-in" : "Check-out"}</span>
+                    <span className="chip info">{r.dir === "in" ? tt("checkIn") : tt("checkOut")}</span>
                   )}
                 </div>
                 <div className="r2">
                   <span className="plate big job-plate">{b.plate}</span>
                   <span className="meta">
-                    {personsText(b)} · {SERVICE[b.service]}
+                    {personsText(b, tt)} · {ta(`service_${b.service}`)}
                     {b.space ? ` · ${b.space.label}` : ""}
                   </span>
                 </div>
@@ -132,9 +129,9 @@ export default async function DriverHome({ searchParams }: { searchParams: Promi
                   <FlightChip row={r} />
                 </div>
                 <div className="r2">
-                  <span className="chip">{openOf(b) > 0 ? `offen ${formatEuro(openOf(b))} €` : "bezahlt"}</span>
+                  <span className="chip">{openOf(b) > 0 ? tt("openAmount", { amount: formatEuro(openOf(b)) }) : tt("paid")}</span>
                   <Link className={`btn sm ${r.done ? "soft" : r.dir === "in" ? "go" : "stop"}`} href={`/driver/${b.code}`}>
-                    {r.done ? "Ansehen" : r.dir === "in" ? "Check-in ›" : "Check-out ›"}
+                    {r.done ? t("view") : `${r.dir === "in" ? tt("checkIn") : tt("checkOut")} ›`}
                   </Link>
                 </div>
                 <Notes b={b} />

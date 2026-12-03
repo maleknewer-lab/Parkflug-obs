@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { getTranslations } from "next-intl/server";
+import { useTranslations } from "next-intl";
 import { notFound } from "next/navigation";
 import { checkInAction, checkOutAction, stepAction } from "@/app/actions/transfers";
 import { SignaturePad } from "@/components/signature-pad";
@@ -18,7 +20,6 @@ import {
   openAmountCents,
   overstayDays,
   overstayFeeCents,
-  TRANSFER_LABEL,
 } from "@/lib/transfers";
 import { TRANSFER_SELECT, toTransferBooking } from "@/lib/transfers/server";
 
@@ -28,15 +29,13 @@ import { TRANSFER_SELECT, toTransferBooking } from "@/lib/transfers/server";
 
 export const dynamic = "force-dynamic";
 
-const SERVICE = { SHUTTLE: "Shuttle", VALET: "Valet" } as const;
-const LOT = { GARAGE: "Parkhaus", OUTDOOR: "Außenparkplatz" } as const;
-const PAY = { CASH: "Bar", EC: "EC-Karte", ONLINE: "Online", PARTNER: "Partner" } as const;
-
 function PayChoice() {
+  const t = useTranslations("driver");
+  const tt = useTranslations("transfers");
   return (
-    <div className="seg wide" role="radiogroup" aria-label="Zahlungsart">
-      <label><input type="radio" name="method" value="CASH" defaultChecked /> <span>Bar</span></label>
-      <label><input type="radio" name="method" value="EC" /> <span>EC-Karte</span></label>
+    <div className="seg wide" role="radiogroup" aria-label={t("payMethod")}>
+      <label><input type="radio" name="method" value="CASH" defaultChecked /> <span>{tt("pay.CASH")}</span></label>
+      <label><input type="radio" name="method" value="EC" /> <span>{tt("pay.EC")}</span></label>
     </div>
   );
 }
@@ -49,6 +48,7 @@ export default async function DriverJobPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const me = await requirePath("/driver");
+  const [t, tt, ta] = await Promise.all([getTranslations("driver"), getTranslations("transfers"), getTranslations("admin")]);
   const code = normalizeBookingCode((await params).code);
   if (!isValidBookingCode(code)) notFound();
   const sp = await searchParams;
@@ -96,23 +96,23 @@ export default async function DriverJobPage({
   return (
     <div className="page">
       <div className="drv narrow">
-        <Link className="btn soft sm drv-back" href="/driver">‹ Zurück zur Liste</Link>
+        <Link className="btn soft sm drv-back" href="/driver">‹ {t("backToList")}</Link>
 
         {saved && <div className="banner" role="status">✓ {saved}</div>}
         {error && <div className="banner warn" role="alert">{error}</div>}
         {b.status !== "confirmed" && (
-          <div className="banner warn">Diese Buchung ist {b.status === "cancelled" ? "storniert" : "noch nicht bestätigt (Zahlung offen)"}.</div>
+          <div className="banner warn">{b.status === "cancelled" ? t("bookingCancelled") : t("bookingUnconfirmed")}</div>
         )}
 
         <div className="card pad ckhead">
           <div className="meta">
-            {inMode ? "Check-in" : outMode ? "Check-out" : TRANSFER_LABEL[b.transferStatus]} · <span className="mono">{b.code}</span>
+            {inMode ? tt("checkIn") : outMode ? tt("checkOut") : ta(`transfer_${b.transferStatus}`)} · <span className="mono">{b.code}</span>
           </div>
           <span className="plate big">{b.plate}</span>
           <div className="name">{b.customer.firstName} {b.customer.lastName}</div>
           {b.customer.phone && (
             <a className="btn go lg" href={telHref(b.customer.phone)}>
-              <PhoneIcon /> {b.customer.phone} · Jetzt anrufen
+              <PhoneIcon /> {b.customer.phone} · {t("callNow")}
             </a>
           )}
           <div className="chips">
@@ -123,21 +123,21 @@ export default async function DriverJobPage({
 
         <div className="card pad">
           <dl className="kv">
-            <dt>Personen</dt><dd>{personsText(b)}</dd>
-            <dt>Tarif</dt><dd>{SERVICE[b.service]} · {LOT[b.lotType]}</dd>
-            {b.vehicle && (<><dt>Fahrzeug</dt><dd>{b.vehicle}</dd></>)}
-            <dt>Anreise</dt><dd className="mono">{formatBerlin(b.arrivalAt)}</dd>
-            <dt>Rückkehr</dt><dd className="mono">{formatBerlin(b.departureAt)}</dd>
-            <dt>Zahlung</dt>
-            <dd>{b.paymentMethod ? PAY[b.paymentMethod] : "–"} · {open > 0 ? `offen ${formatEuro(open)} €` : "bezahlt"}</dd>
-            {b.space && (<><dt>Stellplatz</dt><dd className="mono">{b.space.label}</dd></>)}
+            <dt>{t("persons")}</dt><dd>{personsText(b, tt)}</dd>
+            <dt>{t("rate")}</dt><dd>{ta(`service_${b.service}`)} · {ta(`lot_${b.lotType}`)}</dd>
+            {b.vehicle && (<><dt>{t("vehicle")}</dt><dd>{b.vehicle}</dd></>)}
+            <dt>{t("arrival")}</dt><dd className="mono">{formatBerlin(b.arrivalAt)}</dd>
+            <dt>{t("return")}</dt><dd className="mono">{formatBerlin(b.departureAt)}</dd>
+            <dt>{t("payment")}</dt>
+            <dd>{b.paymentMethod ? tt(`pay.${b.paymentMethod}`) : "–"} · {open > 0 ? tt("openAmount", { amount: formatEuro(open) }) : tt("paid")}</dd>
+            {b.space && (<><dt>{t("space")}</dt><dd className="mono">{b.space.label}</dd></>)}
             {b.handover && (
               <>
-                <dt>Eingecheckt</dt>
+                <dt>{tt("checkedIn")}</dt>
                 <dd>{formatBerlin(b.handover.createdAt)} · {b.handover.createdBy.name}{b.handover.mileage !== null ? ` · ${b.handover.mileage} km` : ""}</dd>
               </>
             )}
-            {b.pickupDriver && (<><dt>Ausgecheckt von</dt><dd>{b.pickupDriver.name}</dd></>)}
+            {b.pickupDriver && (<><dt>{t("checkedOutBy")}</dt><dd>{b.pickupDriver.name}</dd></>)}
           </dl>
         </div>
         <Notes b={b} />
@@ -147,32 +147,32 @@ export default async function DriverJobPage({
             <input type="hidden" name="id" value={b.id} />
             <div className="g2">
               <label className="field">
-                Stellplatz
-                <input className="inp mono" name="space" list="spaces" placeholder="z. B. P3-48" defaultValue={suggested ?? ""} autoCapitalize="characters" autoComplete="off" />
+                {t("space")}
+                <input className="inp mono" name="space" list="spaces" placeholder={t("spacePlaceholder")} defaultValue={suggested ?? ""} autoCapitalize="characters" autoComplete="off" />
                 <datalist id="spaces">{freeSpaces.map((s) => <option key={s.label} value={s.label} />)}</datalist>
-                {suggested && <span className="meta">Vorschlag: freier Platz {suggested} (änderbar)</span>}
+                {suggested && <span className="meta">{t("spaceSuggestion", { space: suggested })}</span>}
               </label>
               <label className="field">
-                Kilometerstand
+                {t("mileage")}
                 <input className="inp mono" name="mileage" inputMode="numeric" placeholder="48210" />
               </label>
             </div>
             <label className="field">
-              Interne Notiz zum Fahrzeug
-              <input className="inp" name="note" maxLength={300} placeholder="z. B. Delle Tür hinten rechts" />
+              {t("vehicleNote")}
+              <input className="inp" name="note" maxLength={300} placeholder={t("vehicleNotePlaceholder")} />
             </label>
             <SignaturePad name="signature" />
             {open > 0 && b.paymentMethod !== "ONLINE" && (
               <>
                 <label className="check">
                   <input type="checkbox" name="collect" />
-                  <span>Zahlung jetzt erhalten</span>
+                  <span>{t("paymentReceivedNow")}</span>
                   <span className="r">{formatEuro(open)} €</span>
                 </label>
                 <PayChoice />
               </>
             )}
-            <div className="sticky-act"><button className="btn lg go" type="submit">Check-in abschließen</button></div>
+            <div className="sticky-act"><button className="btn lg go" type="submit">{t("finishCheckIn")}</button></div>
           </form>
         )}
 
@@ -180,13 +180,13 @@ export default async function DriverJobPage({
           <form action={stepAction} className="card pad grid">
             <input type="hidden" name="id" value={b.id} />
             <input type="hidden" name="from" value={b.transferStatus} />
-            <div className="meta">Status: {TRANSFER_LABEL[b.transferStatus]}</div>
-            <button className="btn soft" type="submit">Weiter: {TRANSFER_LABEL[next]}</button>
+            <div className="meta">{t("status", { status: ta(`transfer_${b.transferStatus}`) })}</div>
+            <button className="btn soft" type="submit">{t("nextStep", { step: ta(`transfer_${next}`) })}</button>
           </form>
         )}
 
         {outMode && !pickupDue && (
-          <div className="card pad meta">Check-out ab dem Abholtag ({formatBerlin(b.pickupAt)}). Kommt der Kunde früher zurück: zuerst „Wartet auf Rückkehr“ wählen.</div>
+          <div className="card pad meta">{t("checkOutFrom", { date: formatBerlin(b.pickupAt), waiting: ta("transfer_waiting_for_pickup") })}</div>
         )}
         {outMode && pickupDue && (
           <form action={checkOutAction} className="card pad grid">
@@ -194,29 +194,29 @@ export default async function DriverJobPage({
             {days > 0 && fee > 0 && (
               <label className="check">
                 <input type="checkbox" name="overstay" defaultChecked />
-                <span>Spätabholung: {days} {days === 1 ? "Tag" : "Tage"} × {formatEuro(fee / days)} €</span>
+                <span>{t("latePickup", { days, fee: formatEuro(fee / days) })}</span>
                 <span className="r">+{formatEuro(fee)} €</span>
               </label>
             )}
             {open > 0 || (days > 0 && fee > 0) ? (
               <>
                 <div className="meta">
-                  Zu kassieren: {formatEuro(open)} €{days > 0 && fee > 0 ? ` (mit Spätabholung ${formatEuro(open + fee)} €)` : ""}
+                  {t("toCollect", { amount: formatEuro(open) })}{days > 0 && fee > 0 ? ` ${t("withLatePickup", { amount: formatEuro(open + fee) })}` : ""}
                 </div>
                 <PayChoice />
                 <label className="check">
                   <input type="checkbox" name="received" />
-                  <span>Betrag erhalten</span>
+                  <span>{t("amountReceived")}</span>
                 </label>
               </>
             ) : (
-              <div className="meta">Alles bezahlt – nichts zu kassieren.</div>
+              <div className="meta">{t("allPaid")}</div>
             )}
-            <div className="sticky-act"><button className="btn lg stop" type="submit">Check-out abschließen</button></div>
+            <div className="sticky-act"><button className="btn lg stop" type="submit">{t("finishCheckOut")}</button></div>
           </form>
         )}
 
-        {b.transferStatus === "departed" && <div className="banner">Fahrzeug ist ausgecheckt.</div>}
+        {b.transferStatus === "departed" && <div className="banner">{t("departed")}</div>}
       </div>
     </div>
   );

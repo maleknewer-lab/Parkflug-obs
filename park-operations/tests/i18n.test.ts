@@ -8,7 +8,8 @@ import { formatDateTime, formatMoney, isLocale, toLocale } from "@/lib/i18n";
 type Tree = { [k: string]: string | Tree };
 const keys = (t: Tree, prefix = ""): string[] =>
   Object.entries(t).flatMap(([k, v]) => (typeof v === "string" ? [prefix + k] : keys(v, `${prefix}${k}.`)));
-const placeholders = (s: string) => [...s.matchAll(/\{(\w+)/g)].map((m) => m[1]).sort();
+// argument names ({name}, {n, plural, …}); select/plural branch texts like "{Guten Morgen}" are not arguments
+const placeholders = (s: string) => [...new Set([...s.matchAll(/\{(\w+)\s*[,}]/g)].map((m) => m[1]))].sort();
 
 describe("messages de / en", () => {
   it("have the same keys", () => {

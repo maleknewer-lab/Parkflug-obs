@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 
 // Customer signature on the phone (check-in). Draws with finger/pen/mouse and writes a PNG data URL
 // into a hidden form field. Styled by `.sig` from the approved screen fahrer-checkin.html.
 export function SignaturePad({ name }: { name: string }) {
+  const t = useTranslations("signaturePad");
   const canvas = useRef<HTMLCanvasElement>(null);
   const [value, setValue] = useState("");
   const drawing = useRef(false);
@@ -57,10 +59,10 @@ export function SignaturePad({ name }: { name: string }) {
 
   return (
     <div className="sig-wrap">
-      <div className="field">Unterschrift Kunde</div>
-      <canvas ref={canvas} className="sig" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} aria-label="Unterschrift" />
+      <div className="field">{t("label")}</div>
+      <canvas ref={canvas} className="sig" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} aria-label={t("aria")} />
       <input type="hidden" name={name} value={value} />
-      <button type="button" className="btn soft sm" onClick={clear}>Löschen</button>
+      <button type="button" className="btn soft sm" onClick={clear}>{t("clear")}</button>
     </div>
   );
 }

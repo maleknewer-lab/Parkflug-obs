@@ -1,8 +1,8 @@
 import Link from "next/link";
+import { getTranslations } from "next-intl/server";
 import { greeting } from "@/lib/attendance";
 import { allowedBrandIds } from "@/lib/booking/auth";
 import { db } from "@/lib/db";
-import { plural } from "@/lib/format";
 import { canSeeRevenue } from "@/lib/permissions";
 import { berlinDateKey } from "@/lib/pricing/dates";
 import { formatEuro } from "@/lib/rates/form";
@@ -22,8 +22,12 @@ export const dynamic = "force-dynamic";
 const seats = (rows: TransferRow<TransferBooking>[]) => rows.reduce((s, r) => s + r.booking.seatBaby + r.booking.seatKind + r.booking.seatBoost, 0);
 const persons = (rows: TransferRow<TransferBooking>[]) => rows.reduce((s, r) => s + r.booking.adults + r.booking.kids, 0);
 
+// lib/attendance greeting() returns the German phrase; map it to a message key
+const GREETING_KEY: Record<string, string> = { "Guten Morgen": "morning", "Guten Tag": "day", "Guten Abend": "evening" };
+
 export default async function AdminHome() {
   const me = await requirePath("/admin");
+  const [t, tt] = await Promise.all([getTranslations("adminDashboard"), getTranslations("transfers")]);
   const now = new Date();
   const allowed = await allowedBrandIds(me.id);
   const brandWhere = allowed === "all" ? {} : { brandId: { in: allowed } };
@@ -49,47 +53,47 @@ export default async function AdminHome() {
     <div className="page">
       <div className="ph">
         <div>
-          <h1>{greeting(now)}, {me.name.split(" ")[0]}</h1>
-          <p>{new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", weekday: "long", day: "numeric", month: "long" }).format(now)} · Flughafen Düsseldorf</p>
+          <h1>{t("greeting", { part: GREETING_KEY[greeting(now)] ?? "day", name: me.name.split(" ")[0] })}</h1>
+          <p>{new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", weekday: "long", day: "numeric", month: "long" }).format(now)} · {t("airport")}</p>
         </div>
-        <Link className="btn" href="/admin/transfers">Zur Transferliste</Link>
+        <Link className="btn" href="/admin/transfers">{t("toTransfers")}</Link>
       </div>
 
       <div className="kpis">
         {canSeeRevenue(me.role) && (
-          <div className="card kpi hero"><span className="l">Umsatz Anreisen heute</span><span className="v num">{formatEuro(revenue)} €</span><span className="s">{arrivals.length} Buchungen</span></div>
+          <div className="card kpi hero"><span className="l">{t("revenueToday")}</span><span className="v num">{formatEuro(revenue)} €</span><span className="s">{t("bookings", { n: arrivals.length })}</span></div>
         )}
-        <div className="card kpi"><span className="l">Ankünfte heute</span><span className="v num">{arrivals.length}</span><span className="s">{arrivals.filter((r) => r.done).length} erledigt · {plural(persons(arrivals), "Person", "Personen")} · {plural(seats(arrivals), "Kindersitz", "Kindersitze")}</span></div>
-        <div className="card kpi"><span className="l">Abholungen heute</span><span className="v num">{pickups.length}</span><span className="s">{pickups.filter((r) => r.done).length} erledigt · {plural(persons(pickups), "Person", "Personen")} · {plural(seats(pickups), "Kindersitz", "Kindersitze")}</span></div>
+        <div className="card kpi"><span className="l">{t("arrivalsToday")}</span><span className="v num">{arrivals.length}</span><span className="s">{t("dayStats", { done: arrivals.filter((r) => r.done).length, persons: persons(arrivals), seats: seats(arrivals) })}</span></div>
+        <div className="card kpi"><span className="l">{t("pickupsToday")}</span><span className="v num">{pickups.length}</span><span className="s">{t("dayStats", { done: pickups.filter((r) => r.done).length, persons: persons(pickups), seats: seats(pickups) })}</span></div>
         <div className="card kpi">
-          <span className="l">Auf dem Platz</span>
+          <span className="l">{t("onLot")}</span>
           <span className="v num">{onLot}{capacity > 0 && <span className="muted kpi-of"> / {capacity}</span>}</span>
-          <span className="s">{capacity > 0 ? `Auslastung ${Math.round((onLot / capacity) * 100)} %` : "Kapazität nicht eingetragen"}</span>
+          <span className="s">{capacity > 0 ? t("occupancy", { pct: Math.round((onLot / capacity) * 100) }) : t("noCapacity")}</span>
         </div>
-        <div className="card kpi"><span className="l">Bar offen heute</span><span className={`v num${cashOpen > 0 ? " v-red" : ""}`}>{formatEuro(cashOpen)} €</span><span className="s">vom Fahrer zu kassieren</span></div>
+        <div className="card kpi"><span className="l">{t("cashOpen")}</span><span className={`v num${cashOpen > 0 ? " v-red" : ""}`}>{formatEuro(cashOpen)} €</span><span className="s">{t("cashOpenHint")}</span></div>
       </div>
 
-      {series && <RevenueChart days={series.days} values={series.values} title="Umsatz (Zahlungseingang)" />}
+      {series && <RevenueChart days={series.days} values={series.values} title={t("revenueChart")} />}
 
       <div className="cols">
         <div className="card pad">
-          <div className="sec-t">Als Nächstes<Link className="btn soft sm" href="/admin/transfers?view=offen">Alle ansehen</Link></div>
+          <div className="sec-t">{t("next")}<Link className="btn soft sm" href="/admin/transfers?view=offen">{t("viewAll")}</Link></div>
           <div className="bleed">
-            {next.length ? next.map((r) => <TransferRowView key={`${r.dir}-${r.booking.id}`} r={r} office />) : <div className="empty">Heute ist alles erledigt.</div>}
+            {next.length ? next.map((r) => <TransferRowView key={`${r.dir}-${r.booking.id}`} r={r} office />) : <div className="empty">{t("allDone")}</div>}
           </div>
         </div>
         <div className="card pad">
-          <div className="sec-t">Hinweise heute</div>
+          <div className="sec-t">{t("notesToday")}</div>
           <div className="grid tight">
-            {notes.length === 0 && <span className="meta">Keine Hinweise.</span>}
+            {notes.length === 0 && <span className="meta">{t("noNotes")}</span>}
             {notes.map((b) => (
               <div key={b.id}>
                 <div className="meta note-who">
                   <Link className="n" href={`/admin/bookings/${b.id}`}>{b.customer.firstName} {b.customer.lastName}</Link>
                   <span className="mono">{b.plate}</span>
                 </div>
-                {b.customerNote && <div className="note cust"><b>Kunde:</b><span>{b.customerNote}</span></div>}
-                {b.internalNote && <div className="note int"><b>Intern:</b><span>{b.internalNote}</span></div>}
+                {b.customerNote && <div className="note cust"><b>{tt("customer")}</b><span>{b.customerNote}</span></div>}
+                {b.internalNote && <div className="note int"><b>{tt("internal")}</b><span>{b.internalNote}</span></div>}
               </div>
             ))}
           </div>
