@@ -72,3 +72,27 @@ describe("Kleinunternehmer (§ 19 UStG)", () => {
     expect(r2.ok && r2.data.smallBusiness).toBe(false);
   });
 });
+
+import { isGermanPlate } from "@/lib/booking/plate";
+import { parseFlightNumber } from "@/lib/booking/flight-number";
+describe("isGermanPlate", () => {
+  it("accepts German formats with or without separators", () => {
+    for (const ok of ["D-XP 123", "DXP123", "ME AB 1234", "B-A 1", "D-XP 123E", "MÖ-Ü 77", "HH AB 12H"]) expect(isGermanPlate(ok)).toBe(true);
+  });
+  it("refuses foreign or odd plates", () => {
+    for (const bad of ["AB123CD", "1-ABC-123", "D-XP 0123", "DXPABC123", "D-XP 12345", "W 12345 X"]) expect(isGermanPlate(bad)).toBe(false);
+  });
+});
+
+describe("parseFlightNumber", () => {
+  it("accepts IATA / ICAO flight numbers, normalized", () => {
+    expect(parseFlightNumber(" ew 9421 ")).toBe("EW9421");
+    expect(parseFlightNumber("LH-2021")).toBe("LH2021");
+    expect(parseFlightNumber("4U812")).toBe("4U812");
+    expect(parseFlightNumber("U22034")).toBe("U22034");
+    expect(parseFlightNumber("DLH400A")).toBe("DLH400A");
+  });
+  it("refuses things that are not flight numbers", () => {
+    for (const bad of ["1234", "EW", "EWX", "EW12345", "ADMIN/1", "12345A"]) expect(parseFlightNumber(bad)).toBeNull();
+  });
+});

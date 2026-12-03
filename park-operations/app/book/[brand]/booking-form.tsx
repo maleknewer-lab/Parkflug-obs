@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState, type FormEvent } from "react";
 import { createPublicBookingAction, type CheckoutState } from "@/app/actions/public-booking";
 import { quotePublicAction, type PublicQuoteView } from "@/app/actions/public-quote";
 import { formatEuro } from "@/lib/rates/form";
@@ -17,6 +17,17 @@ const TIMES = Array.from({ length: 96 }, (_, i) => `${String(Math.floor(i / 4)).
 const SERVICE = { SHUTTLE: "Shuttle", VALET: "Valet" } as const;
 const LOT = { GARAGE: "Parkhaus", OUTDOOR: "Außenparkplatz" } as const;
 const QUICK = ["Kinderwagen", "Sperrgepäck", "Skiausrüstung", "Golftasche", "Rollstuhl", "Hund in Box"];
+
+const MAX_EXTRA = 9; // same limit as the server (lib/booking/quote.ts)
+// Browser hints only; the server checks the same rules (lib/booking/plate.ts, lib/booking/flight-number.ts)
+const GERMAN_PLATE_PATTERN = "[A-Za-zÄÖÜäöü]{1,3}[ \\-]?[A-Za-z]{1,2}[ \\-]?[1-9][0-9]{0,3}[EHeh]?";
+const FLIGHT_PATTERN = "\\s*([A-Za-z]{2,3}|[A-Za-z][0-9]|[0-9][A-Za-z])\\s*-?[0-9]{1,4}[A-Za-z]?\\s*";
+const upper = (e: FormEvent<HTMLInputElement>) => {
+  const el = e.currentTarget;
+  const pos = el.selectionStart;
+  el.value = el.value.toUpperCase();
+  if (pos !== null) el.setSelectionRange(pos, pos);
+};
 
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
@@ -63,8 +74,11 @@ export function BookingForm(props: {
   const [seatKind, setSeatKind] = useState("0");
   const [seatBoost, setSeatBoost] = useState("0");
   const [oversize, setOversize] = useState(false);
-  const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [coupon, setCoupon] = useState("");
+  const [qty, setQty] = useState<Record<string, number>>({}); // extra id → quantity (0–9)
+  const [couponInput, setCouponInput] = useState(""); // typed, not yet applied
+  const [coupon, setCoupon] = useState(""); // applied with "Einlösen" → part of the price
+  const [foreignPlate, setForeignPlate] = useState(false);
+  const rateTouched = useRef(false); // the visitor picked a rate → no automatic preselection any more
 
   // Choices that must survive a reset of the form after an error
   const [payment, setPayment] = useState<PaymentChoice>(defaultChoice(props.methods) ?? "CASH");
@@ -79,7 +93,7 @@ export function BookingForm(props: {
 
   const arrivalAt = `${arrDate}T${arrTime}`;
   const departureAt = `${depDate}T${depTime}`;
-  const extrasKey = [...picked].sort().join(",");
+  const extrasKey = Object.entries(qty).filter(([, n]) => n > 0).map(([id, n]) => `${id}:${n}`).sort().join(",");
 
   useEffect(() => {
     let cancelled = false;
@@ -89,7 +103,7 @@ export function BookingForm(props: {
         rateId, arrivalAt, departureAt, adults, kids, seatBaby, seatKind, seatBoost,
         oversize: oversize ? "on" : "", couponCode: coupon,
       };
-      for (const id of picked) fields[`extra_${id}`] = "1";
+      for (const [id, n] of Object.entries(qty)) if (n > 0) fields[`extra_${id}`] = String(n);
       const res = await quotePublicAction({ slug: brandSlug, fields });
       if (!cancelled) {
         setQuote(res);
@@ -103,13 +117,26 @@ export function BookingForm(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [brandSlug, rateId, arrivalAt, departureAt, adults, kids, seatBaby, seatKind, seatBoost, oversize, extrasKey, coupon]);
 
-  const toggleExtra = (id: string) =>
-    setPicked((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  const stepExtra = (id: string, delta: number) =>
+    setQty((prev) => ({ ...prev, [id]: Math.min(MAX_EXTRA, Math.max(0, (prev[id] ?? 0) + delta)) }));
+
+  // Preselect the cheapest rate for the chosen dates until the visitor picks one
+  useEffect(() => {
+    if (rateTouched.current || !quote) return;
+    const entries = Object.entries(quote.rateTotals);
+    if (entries.length === 0) return;
+    const [cheapestId] = entries.reduce((a, b) => (b[1] < a[1] ? b : a));
+    if (cheapestId !== rateId) setRateId(cheapestId);
+  }, [quote, rateId]);
+
+  const applyCoupon = () => setCoupon(couponInput.trim().toUpperCase());
+  const removeCoupon = () => {
+    setCoupon("");
+    setCouponInput("");
+  };
+  // Only a code the server accepted goes into the booking; a refused one never blocks the booking.
+  const couponOk = quote?.ok === true && quote.couponApplied;
+  const couponMsg = coupon && quote && !loading ? (couponOk ? "ok" : quote.couponError) : null;
 
   const addQuick = (text: string) => {
     const el = noteRef.current;
@@ -119,6 +146,8 @@ export function BookingForm(props: {
   };
 
   const totals = quote?.rateTotals ?? {};
+  const almostFull = new Set(quote?.almostFull ?? []);
+  const daysLabel = quote?.ok ? `${quote.days} ${quote.days === 1 ? "Tag" : "Tage"}` : "";
   const cheapest = Object.values(totals).length ? Math.min(...Object.values(totals)) : null;
 
   return (
@@ -127,6 +156,7 @@ export function BookingForm(props: {
       <input type="hidden" name="checkoutKey" value={props.checkoutKey} />
       <input type="hidden" name="arrivalAt" value={arrivalAt} />
       <input type="hidden" name="departureAt" value={departureAt} />
+      <input type="hidden" name="couponCode" value={couponOk ? coupon : ""} />
 
       <div className="pub-card pub-steps" style={{ gap: 22 }}>
         {/* 1 · Reise */}
@@ -150,10 +180,12 @@ export function BookingForm(props: {
               </select>
             </label>
             <label className="pub-field">Flugnummer Hinflug
-              <input className="pub-inp pub-mono" name="outboundFlight" placeholder="EW9580" defaultValue={v("outboundFlight")} maxLength={12} autoCapitalize="characters" />
+              <input className="pub-inp pub-mono" name="outboundFlight" placeholder="EW9580" defaultValue={v("outboundFlight")} maxLength={12} autoCapitalize="characters" autoComplete="off" spellCheck={false} onInput={upper}
+                pattern={FLIGHT_PATTERN} title="z. B. EW9421 (Airline-Code + Nummer)" />
             </label>
             <label className="pub-field">Flugnummer Rückflug
-              <input className="pub-inp pub-mono" name="returnFlight" placeholder="EW9581" defaultValue={v("returnFlight")} maxLength={12} autoCapitalize="characters" />
+              <input className="pub-inp pub-mono" name="returnFlight" placeholder="EW9581" defaultValue={v("returnFlight")} maxLength={12} autoCapitalize="characters" autoComplete="off" spellCheck={false} onInput={upper}
+                pattern={FLIGHT_PATTERN} title="z. B. EW9421 (Airline-Code + Nummer)" />
               <span className="pub-meta">Damit wir Verspätungen sehen und pünktlich abholen.</span>
             </label>
           </div>
@@ -174,10 +206,18 @@ export function BookingForm(props: {
           <div className="pub-rates">
             {rates.map((r) => (
               <label key={r.id} className="pub-rate">
-                <input type="radio" name="rateId" value={r.id} checked={rateId === r.id} onChange={() => setRateId(r.id)} />
+                <input type="radio" name="rateId" value={r.id} checked={rateId === r.id}
+                  onChange={() => { rateTouched.current = true; setRateId(r.id); }} />
                 <span className="ic"><RateIcon service={r.service} /></span>
-                <span><b>{r.name}</b><span className="sub">{SERVICE[r.service]} · {LOT[r.lotType]}</span></span>
-                <span className="pr">{totals[r.id] !== undefined ? `${formatEuro(totals[r.id])} €` : "–"}</span>
+                <span>
+                  <b>{r.name}</b>
+                  <span className="sub">{SERVICE[r.service]} · {LOT[r.lotType]}</span>
+                  {almostFull.has(r.id) && <span className="pub-tag warn">Fast ausgebucht</span>}
+                </span>
+                <span className="pr">
+                  {totals[r.id] !== undefined ? `${formatEuro(totals[r.id])} €` : "–"}
+                  {totals[r.id] !== undefined && daysLabel && <small>{daysLabel}</small>}
+                </span>
               </label>
             ))}
           </div>
@@ -200,7 +240,13 @@ export function BookingForm(props: {
               <input className="pub-inp pub-mono" name="phone" type="tel" autoComplete="tel" placeholder="+49 170 1234567" defaultValue={v("phone")} required maxLength={40} />
             </label>
             <label className="pub-field">Kfz-Kennzeichen
-              <input className="pub-inp pub-mono" name="plate" placeholder="D-XP 123" defaultValue={v("plate")} required maxLength={15} autoCapitalize="characters" />
+              <input className="pub-inp pub-mono" name="plate" placeholder={foreignPlate ? "z. B. AB-123-CD" : "D-XP 123"} defaultValue={v("plate")}
+                required maxLength={15} autoCapitalize="characters" autoComplete="off" spellCheck={false} onInput={upper}
+                pattern={foreignPlate ? undefined : GERMAN_PLATE_PATTERN} title="Format: D-XP 123 (Ort, Buchstaben, Ziffern)" />
+              <span className="pub-check-inline">
+                <input type="checkbox" name="foreignPlate" value="1" checked={foreignPlate} onChange={(e) => setForeignPlate(e.target.checked)} />
+                Ausländisches Kennzeichen
+              </span>
             </label>
             <label className="pub-field">Fahrzeug (optional)
               <input className="pub-inp" name="vehicle" placeholder="Marke / Modell" defaultValue={v("vehicle")} maxLength={60} />
@@ -262,13 +308,20 @@ export function BookingForm(props: {
           {extras.length === 0 && <div className="pub-meta">Für diese Marke gibt es keine zusätzlichen Extras.</div>}
           {extras.length > 0 && (
             <div style={{ display: "grid", gap: 8 }}>
-              {extras.map((e) => (
-                <label key={e.id} className="pub-check">
-                  <input type="checkbox" name={`extra_${e.id}`} value="1" checked={picked.has(e.id)} onChange={() => toggleExtra(e.id)} />
-                  <span>{e.name}</span>
-                  <span className="r">{formatEuro(e.priceCents)} €</span>
-                </label>
-              ))}
+              {extras.map((e) => {
+                const n = qty[e.id] ?? 0;
+                return (
+                  <div key={e.id} className="pub-check pub-extra">
+                    <input type="hidden" name={`extra_${e.id}`} value={n} />
+                    <span>{e.name}<small>{formatEuro(e.priceCents)} € je Stück</small></span>
+                    <span className="pub-stepper" role="group" aria-label={`Menge ${e.name}`}>
+                      <button type="button" onClick={() => stepExtra(e.id, -1)} disabled={n === 0} aria-label="weniger">−</button>
+                      <output aria-live="polite">{n}</output>
+                      <button type="button" onClick={() => stepExtra(e.id, 1)} disabled={n >= MAX_EXTRA} aria-label="mehr">+</button>
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           )}
         </section>
@@ -356,14 +409,39 @@ export function BookingForm(props: {
         ) : (
           <div className="pub-meta">{loading ? "Preis wird berechnet …" : "Der Preis erscheint, sobald die Reisedaten stimmen."}</div>
         )}
-        <label className="pub-field" style={{ marginTop: 4 }}>
-          Gutscheincode einlösen (optional)
-          <input className="pub-inp pub-mono" name="couponCode" autoComplete="off" placeholder="Rabattcode" value={coupon}
-            onChange={(e) => setCoupon(e.target.value)} maxLength={40} />
-          <span className="pub-meta">Nur für Rabattcodes – die Zahlungsart wählen Sie in Schritt 6.</span>
-        </label>
+        <div className="pub-field" style={{ marginTop: 4 }}>
+          <label htmlFor="coupon-input">Gutscheincode (optional)</label>
+          {coupon && couponOk ? (
+            <div className="pub-coupon-on">
+              <span className="pub-mono">{coupon}</span>
+              <span>−{formatEuro(quote?.ok ? quote.discountCents : 0)} €</span>
+              <button type="button" className="pub-link" onClick={removeCoupon}>entfernen</button>
+            </div>
+          ) : (
+            <div className="pub-coupon">
+              <input id="coupon-input" className="pub-inp pub-mono" autoComplete="off" placeholder="Rabattcode" value={couponInput}
+                onChange={(e) => setCouponInput(e.target.value)} maxLength={40} autoCapitalize="characters"
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applyCoupon(); } }} />
+              <button type="button" className="pub-btn" onClick={applyCoupon} disabled={!couponInput.trim()}>Einlösen</button>
+            </div>
+          )}
+          {coupon && !couponOk && loading && <span className="pub-meta">Gutschein wird geprüft …</span>}
+          {couponMsg && couponMsg !== "ok" && <span className="pub-coupon-err" role="alert">{couponMsg}</span>}
+          {couponOk && <span className="pub-coupon-ok">Gutschein eingelöst – der Preis ist aktualisiert.</span>}
+        </div>
         <div className="pub-banner">Kostenlos stornieren bis {props.freeCancelHours} Std. vor Ankunft.</div>
       </aside>
+
+      {/* Phone: total + book button always at the bottom of the screen */}
+      <div className="pub-mbar" aria-live="polite">
+        <div>
+          <span className="pub-meta">{quote?.ok ? `${quote.rateName} · ${daysLabel}` : "Gesamt"}</span>
+          <b className="pub-mono">{quote?.ok ? `${formatEuro(quote.totalCents)} €` : "–"}</b>
+        </div>
+        <button type="submit" className="pub-btn go" disabled={pending || !quote?.ok}>
+          {pending ? "Bitte warten …" : online ? "Zur Zahlung" : "Buchen"}
+        </button>
+      </div>
     </form>
   );
 }

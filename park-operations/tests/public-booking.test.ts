@@ -21,6 +21,14 @@ describe("parsePublicBookingForm", () => {
     }
   });
 
+  it("German plate format unless 'Ausländisches Kennzeichen' is ticked (server-side, not only in the browser)", () => {
+    const foreign = parse({ plate: "AB-123-CD" });
+    assert.equal(foreign.ok, false);
+    if (!foreign.ok) assert.match(foreign.error, /Ausländisches Kennzeichen/);
+    const ticked = parse({ plate: "AB-123-CD", foreignPlate: "1" });
+    assert.ok(ticked.ok);
+  });
+
   it("cash booking is confirmed, source website, payment cash, not paid", () => {
     const r = parse();
     assert.ok(r.ok);

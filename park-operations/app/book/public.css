@@ -124,6 +124,45 @@ textarea.pub-inp { min-height: 88px; resize: vertical; }
 .pub-rate b { display: block; }
 .pub-rate .sub { display: block; font-size: 13px; color: var(--muted); }
 .pub-rate .pr { text-align: right; font-family: var(--font-geist-mono), ui-monospace, monospace; font-weight: 700; font-size: 20px; }
+.pub-rate .pr small { display: block; font-size: 12px; font-weight: 600; color: var(--muted); }
+.pub-tag { display: inline-block; margin-top: 4px; border-radius: 999px; padding: 2px 9px; font-size: 12px; font-weight: 700; }
+.pub-tag.warn { background: var(--red-soft); color: var(--red); }
+
+/* Quantity stepper (extras) */
+.pub-extra { align-items: center; }
+.pub-extra > span:first-of-type small { display: block; font-size: 12.5px; color: var(--muted); font-weight: 500; }
+.pub-stepper { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
+.pub-stepper button { width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+  font-size: 20px; font-weight: 700; line-height: 1; cursor: pointer; }
+.pub-stepper button:disabled { opacity: .4; cursor: not-allowed; }
+.pub-stepper output { min-width: 26px; text-align: center; font-family: var(--font-geist-mono), ui-monospace, monospace; font-weight: 700; }
+
+/* Small checkbox under a field (e.g. "Ausländisches Kennzeichen") */
+.pub-check-inline { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; font-size: 13px; color: var(--muted); }
+.pub-check-inline input { width: 16px; height: 16px; accent-color: var(--accent); }
+
+/* Coupon */
+.pub-coupon { display: flex; gap: 8px; }
+.pub-coupon .pub-inp { flex: 1; min-width: 0; }
+.pub-coupon-on { display: flex; align-items: center; gap: 10px; border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 12px; padding: 10px 12px; color: var(--ink); }
+.pub-coupon-on span:nth-child(2) { font-family: var(--font-geist-mono), ui-monospace, monospace; font-weight: 700; }
+.pub-coupon-on .pub-link { margin-left: auto; }
+.pub-link { border: 0; background: none; padding: 0; color: var(--muted); text-decoration: underline; cursor: pointer; font: inherit; font-size: 13px; }
+.pub-coupon-err { color: var(--red); font-weight: 600; }
+.pub-coupon-ok { color: color-mix(in srgb, var(--accent) 70%, var(--ink)); font-weight: 600; }
+
+/* Phone: sticky bottom bar with total + book button (summary card is not sticky there) */
+.pub-mbar { display: none; }
+@media (max-width: 900px) {
+  .pub-mbar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line);
+    box-shadow: 0 -6px 20px rgb(0 0 0 / .08); }
+  .pub-mbar > div { display: flex; flex-direction: column; min-width: 0; }
+  .pub-mbar .pub-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pub-mbar b { font-size: 20px; }
+  .pub-mbar .pub-btn { padding: 13px 22px; font-size: 16px; border-radius: 13px; flex: none; }
+  .pub-bk { padding-bottom: 84px; }
+}
 
 /* Payment choice */
 .pub-pay { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }

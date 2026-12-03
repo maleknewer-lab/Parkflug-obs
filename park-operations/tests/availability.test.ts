@@ -36,3 +36,18 @@ describe("space suggestion", () => {
     expect(suggestSpace(0, ["A1"], ["A10", "A1", "A2"])).toBe("A2");
   });
 });
+
+import { isAlmostFull, isPublicRate } from "@/lib/booking/availability";
+describe("public rate card hints", () => {
+  it("almost full from 85 % on any stay day, never without capacity", () => {
+    expect(isAlmostFull([10, 85], 100)).toBe(true);
+    expect(isAlmostFull([84, 10], 100)).toBe(false);
+    expect(isAlmostFull([99], 0)).toBe(false);
+    expect(isAlmostFull([], 100)).toBe(false);
+  });
+  it("staff-only and placeholder rates are never public", () => {
+    expect(isPublicRate({ publicVisible: true, name: "Shuttle Parkhaus" })).toBe(true);
+    expect(isPublicRate({ publicVisible: false, name: "Shuttle Parkhaus" })).toBe(false);
+    expect(isPublicRate({ publicVisible: true, name: "[PLACEHOLDER] Valet" })).toBe(false);
+  });
+});

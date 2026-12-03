@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { formatEuro } from "@/lib/rates/form";
 import { requireRole } from "@/lib/session";
 import { Check, Field, LOT_LABEL, Message, SERVICE_LABEL, TriSelect, grid } from "../ui";
+import { RateChips } from "../pricing-parts";
 
 // One rate: its settings and its base price table (1–30 days + price per extra day).
 // Season price lists come in Phase 7; the table structure already allows them.
@@ -35,7 +36,7 @@ export default async function RatePage({
           <h1>{rate.name}</h1>
           <p>{b.name} · {SERVICE_LABEL[rate.service]} · {LOT_LABEL[rate.lotType]} · {rate.location.name}</p>
         </div>
-        <span className={`ui-chip ${rate.active ? "ok" : "warn"}`}>{rate.active ? "aktiv" : "inaktiv"}</span>
+        <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><RateChips rate={rate} /></span>
       </div>
 
       <Message saved={sp.saved} error={sp.error} />
@@ -68,6 +69,7 @@ export default async function RatePage({
           <Field text label="Name" name="name" defaultValue={rate.name} required />
           <Field label="Sortierung" name="sort" defaultValue={rate.sort} />
           <Check label="Aktiv (buchbar)" name="active" checked={rate.active} />
+          <Check label="Auf der Buchungsseite zeigen (aus = nur intern, für Mitarbeiter)" name="publicVisible" checked={rate.publicVisible} />
         </div>
 
         <div className="ui-sec-t" style={{ marginTop: 6 }}>Abweichungen von der Marke</div>

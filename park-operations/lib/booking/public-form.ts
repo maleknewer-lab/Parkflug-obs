@@ -4,6 +4,7 @@
 // Validation itself is shared with the admin form (parseBookingForm), so both stay in sync.
 
 import { parseBookingForm, type BookingFormData, type ParseResult } from "./form";
+import { isGermanPlate } from "./plate";
 
 const VISITOR_FIELDS = new Set([
   "firstName", "lastName", "email", "phone", "company",
@@ -38,5 +39,9 @@ export function parsePublicBookingForm(
   if (!parsed.ok) return parsed;
   // The driver must be able to reach the customer → phone is required on the public form.
   if (!parsed.data.phone) return { ok: false, error: "Telefon: bitte ausfüllen" };
+  // German plate format unless the visitor ticked "Ausländisches Kennzeichen"
+  if (get("foreignPlate") !== "1" && !isGermanPlate(parsed.data.plate)) {
+    return { ok: false, error: "Kennzeichen: bitte im Format „D-XP 123“ eingeben – oder „Ausländisches Kennzeichen“ ankreuzen" };
+  }
   return parsed;
 }

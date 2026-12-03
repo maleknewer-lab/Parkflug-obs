@@ -370,10 +370,13 @@ export async function updateRateAction(fd: FormData) {
     back(path, "error", "Zuerst Preise speichern, dann aktivieren");
   }
 
+  const publicVisible = fd.get("publicVisible") === "on";
+
   const next = {
     name,
     sort,
     active,
+    publicVisible,
     personsIncluded,
     extraPersonPriceCents,
     seatPriceCents,
