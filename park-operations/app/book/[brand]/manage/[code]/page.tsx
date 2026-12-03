@@ -1,13 +1,12 @@
 import type { Metadata } from "next";
+import { getLocale, getTranslations } from "next-intl/server";
+import { formatDateTime, formatMoney } from "@/lib/i18n";
 import { notFound } from "next/navigation";
 import { isValidBookingCode, normalizeBookingCode } from "@/lib/booking/code";
-import { CUSTOMER_CANCEL_TEXT, customerCancelDecision } from "@/lib/booking/customer-cancel";
+import { customerCancelDecision } from "@/lib/booking/customer-cancel";
 import { db } from "@/lib/db";
 import { totalRefundable } from "@/lib/payments/refund-rules";
-import { formatBerlin } from "@/lib/pricing";
-import { formatEuro } from "@/lib/rates/form";
-import { totalLabel } from "@/lib/invoices/rules";
-import { hitClient, TOO_MANY } from "@/lib/security/rate-limit";
+import { hitClient } from "@/lib/security/rate-limit";
 import { LegalFooter } from "@/app/book/_components/legal-footer";
 import { CancelForm } from "./cancel-form";
 
@@ -15,10 +14,10 @@ import { CancelForm } from "./cancel-form";
 // Reached with the booking code alone, so it shows NO personal data (like the confirmation page) and is
 // rate-limited. Cancelling additionally asks for the booking's e-mail address (see manage-booking.ts).
 
-export const metadata: Metadata = { title: "Buchung verwalten" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getTranslations("manage"))("metaTitle") };
+}
 export const dynamic = "force-dynamic";
-
-const STATUS = { unconfirmed: "Zahlung offen", confirmed: "Bestätigt", cancelled: "Storniert" } as const;
 
 export default async function ManageBookingPage({
   params,
@@ -31,11 +30,13 @@ export default async function ManageBookingPage({
   const { cancelled } = await searchParams;
   const code = normalizeBookingCode(rawCode);
   if (!isValidBookingCode(code)) notFound();
+  const [t, locale] = await Promise.all([getTranslations(), getLocale()]);
+  const money = (c: number) => formatMoney(c, locale);
 
   if (!(await hitClient("manageView"))) {
     return (
       <main className="pub-wrap">
-        <div className="pub-error" role="alert">⚠ {TOO_MANY}</div>
+        <div className="pub-error" role="alert">⚠ {t("common.tooMany")}</div>
       </main>
     );
   }
@@ -79,36 +80,36 @@ export default async function ManageBookingPage({
     <main className="pub-wrap">
       {cancelled === "1" && (
         <div className="pub-banner" role="status">
-          Ihre Buchung wurde storniert.{refunded > 0 ? ` ${formatEuro(refunded)} € werden auf Ihr ursprüngliches Zahlungsmittel zurückerstattet (das kann einige Tage dauern).` : ""}
+          {t("manage.cancelledBanner")}{refunded > 0 ? ` ${t("manage.refundBanner", { price: money(refunded) })}` : ""}
         </div>
       )}
       {cancelled === "manual" && (
         <div className="pub-banner warn" role="status">
-          Ihre Buchung wurde storniert. Die Rückzahlung konnte nicht automatisch gestartet werden – wir erstatten den Betrag manuell.
+          {t("manage.manualRefund")}
         </div>
       )}
 
       <section className="pub-card">
-        <h2>Ihre Buchung</h2>
+        <h2>{t("manage.yourBooking")}</h2>
         <div>
-          <span className="pub-muted">Buchungscode</span>
+          <span className="pub-muted">{t("manage.code")}</span>
           <div className="pub-code">{booking.code}</div>
         </div>
         <div className="pub-sum">
-          <span>Status: {STATUS[booking.status]}</span>
-          <span>Tarif: {booking.rate.name}</span>
-          <span>Anreise: {formatBerlin(booking.arrivalAt)} Uhr</span>
-          <span>Abreise: {formatBerlin(booking.departureAt)} Uhr</span>
-          <span>{persons} {persons === 1 ? "Person" : "Personen"}</span>
-          <span>{totalLabel("Gesamtpreis", booking.brand.company?.smallBusiness)}: {formatEuro(booking.priceCents)} €</span>
-          {booking.paymentMethod === "CASH" && <span>Zahlung: Barzahlung bei Ankunft</span>}
-          {booking.paymentMethod === "EC" && <span>Zahlung: mit Karte vor Ort (Büro am Parkplatz)</span>}
-          {booking.paymentMethod === "ONLINE" && booking.paid && <span>Zahlung: online bezahlt</span>}
-          {refunded > 0 && <span>Erstattet: {formatEuro(refunded)} €</span>}
+          <span>{t("stay.status", { status: t(`stay.status_${booking.status}`) })}</span>
+          <span>{t("stay.rate", { name: booking.rate.name })}</span>
+          <span>{t("stay.arrival", { at: formatDateTime(booking.arrivalAt, locale) })}</span>
+          <span>{t("stay.departure", { at: formatDateTime(booking.departureAt, locale) })}</span>
+          <span>{t("stay.persons", { n: persons })}</span>
+          <span>{t(booking.brand.company?.smallBusiness ? "stay.total" : "stay.totalVat", { price: money(booking.priceCents) })}</span>
+          {booking.paymentMethod === "CASH" && <span>{t("stay.payCash")}</span>}
+          {booking.paymentMethod === "EC" && <span>{t("stay.payEc")}</span>}
+          {booking.paymentMethod === "ONLINE" && booking.paid && <span>{t("stay.payOnline")}</span>}
+          {refunded > 0 && <span>{t("stay.refunded", { price: money(refunded) })}</span>}
         </div>
         {booking.status !== "cancelled" && (
           <p className="pub-note">
-            Kostenlose Stornierung bis {formatBerlin(decision.deadline)} Uhr. Danach ist der volle Preis fällig.
+            {t("manage.freeUntil", { at: formatDateTime(decision.deadline, locale) })}
           </p>
         )}
       </section>
@@ -119,15 +120,15 @@ export default async function ManageBookingPage({
           code={booking.code}
           refundText={
             decision.refundCents > 0
-              ? `Sie erhalten ${formatEuro(decision.refundCents)} € automatisch auf Ihr ursprüngliches Zahlungsmittel zurück.`
-              : "Die Stornierung ist kostenlos."
+              ? t("manage.refundText", { price: money(decision.refundCents) })
+              : t("manage.freeText")
           }
         />
       ) : (
         booking.status !== "cancelled" && (
           <section className="pub-card">
-            <h2>Stornierung</h2>
-            <p className="pub-note">{CUSTOMER_CANCEL_TEXT[decision.reason]}</p>
+            <h2>{t("manage.cancellation")}</h2>
+            <p className="pub-note">{t(`manage.reason_${decision.reason}`)}</p>
           </section>
         )
       )}

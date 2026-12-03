@@ -78,3 +78,6 @@ details>summary.btn::-webkit-details-marker{display:none}
 .qr-scan { flex-basis: 100%; display: grid; gap: 8px; }
 .qr-scan video { width: 100%; max-height: 320px; border-radius: 12px; background: var(--surface-2); object-fit: cover; }
 .scanrow { flex-wrap: wrap; }
+
+/* Language switch DE | EN in the staff top bar (components/locale-switch.tsx) */
+.iconbtn.locale-sw { font-size: 13px; font-weight: 800; letter-spacing: .02em; color: var(--ink); cursor: pointer; }

@@ -1,14 +1,17 @@
+import { getTranslations } from "next-intl/server";
+
 // Footer of the public pages: links to the brand's Impressum, Datenschutz and AGB on its WordPress site.
 // The URLs are per-brand settings (admin → Preise → "Rechtliche Links"); only set ones are shown.
-export function LegalFooter({
+export async function LegalFooter({
   brand,
 }: {
   brand: { impressumUrl: string | null; privacyUrl: string | null; termsUrl: string | null };
 }) {
+  const t = await getTranslations("footer");
   const links = [
-    { label: "Impressum", href: brand.impressumUrl },
-    { label: "Datenschutz", href: brand.privacyUrl },
-    { label: "AGB", href: brand.termsUrl },
+    { label: t("impressum"), href: brand.impressumUrl },
+    { label: t("privacy"), href: brand.privacyUrl },
+    { label: t("terms"), href: brand.termsUrl },
   ].filter((l): l is { label: string; href: string } => !!l.href);
   if (links.length === 0) return null;
   return (

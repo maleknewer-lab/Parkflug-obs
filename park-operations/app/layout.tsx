@@ -1,4 +1,6 @@
 import type { Metadata, Viewport } from "next";
+import { NextIntlClientProvider } from "next-intl";
+import { getLocale, getMessages } from "next-intl/server";
 import { Geist, Geist_Mono } from "next/font/google";
 import "@/styles/tokens.css";
 import "@/styles/app.css";
@@ -15,13 +17,16 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 // (Fawaz 2026-12-02); customer pages follow the device setting until the visitor picks one.
 const THEME_SCRIPT = `(function(){try{var t=localStorage.getItem("theme");if(!t&&!/^\\/(book|manage|unsubscribe)(\\/|$)/.test(location.pathname))t="dark";if(t)document.documentElement.dataset.theme=t}catch(e){}})();`;
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const [locale, messages] = await Promise.all([getLocale(), getMessages()]);
   return (
-    <html lang="de" className={`${geist.variable} ${geistMono.variable}`} suppressHydrationWarning>
+    <html lang={locale} className={`${geist.variable} ${geistMono.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
-      <body>{children}</body>
+      <body>
+        <NextIntlClientProvider locale={locale} messages={messages}>{children}</NextIntlClientProvider>
+      </body>
     </html>
   );
 }

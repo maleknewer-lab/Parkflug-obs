@@ -195,3 +195,6 @@ textarea.pub-inp { min-height: 88px; resize: vertical; }
 .pub-code { font-size: 1.8rem; font-weight: 700; letter-spacing: .08em; font-family: var(--font-geist-mono), ui-monospace, monospace; }
 .pub-foot { text-align: center; padding-top: 8px; }
 .pub-foot a { color: var(--muted); display: inline-block; padding: 12px 10px; font-size: 14px; }
+
+/* Language switch DE | EN (components/locale-switch.tsx) */
+.pub-iconbtn.locale-sw { font-size: 13px; font-weight: 800; letter-spacing: .02em; color: var(--ink); cursor: pointer; }

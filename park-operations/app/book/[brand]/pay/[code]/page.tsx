@@ -1,30 +1,32 @@
 import type { Metadata } from "next";
+import { getLocale, getTranslations } from "next-intl/server";
+import { formatDateTime, formatMoney } from "@/lib/i18n";
 import { notFound, redirect } from "next/navigation";
 import { isValidBookingCode, normalizeBookingCode } from "@/lib/booking/code";
 import { db } from "@/lib/db";
 import { loadAccountById } from "@/lib/payments/account";
-import { formatBerlin } from "@/lib/pricing";
-import { formatEuro } from "@/lib/rates/form";
-import { totalLabel } from "@/lib/invoices/rules";
 import { retrievePaymentIntent } from "@/lib/stripe/client";
-import { hitClient, TOO_MANY } from "@/lib/security/rate-limit";
+import { hitClient } from "@/lib/security/rate-limit";
 import { LegalFooter } from "@/app/book/_components/legal-footer";
 import { PaymentForm } from "./payment-form";
 
 // Online payment for a booking that waits for it. Reached with the booking code (rate-limited per client). The page only shows the amount and the Stripe form — no personal data.
 
-export const metadata: Metadata = { title: "Zahlung" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getTranslations("pay"))("metaTitle") };
+}
 export const dynamic = "force-dynamic";
 
 export default async function PayPage({ params }: { params: Promise<{ brand: string; code: string }> }) {
   const { brand: slug, code: rawCode } = await params;
   const code = normalizeBookingCode(rawCode);
   if (!isValidBookingCode(code)) notFound();
+  const [t, locale] = await Promise.all([getTranslations(), getLocale()]);
 
   if (!(await hitClient("codePage"))) {
     return (
       <main className="pub-wrap">
-        <div className="pub-error" role="alert">⚠ {TOO_MANY}</div>
+        <div className="pub-error" role="alert">⚠ {t("common.tooMany")}</div>
       </main>
     );
   }
@@ -48,44 +50,44 @@ export default async function PayPage({ params }: { params: Promise<{ brand: str
   const problem = (message: string) => (
     <main className="pub-wrap">
       <div className="pub-error" role="alert">⚠ {message}</div>
-      <a className="pub-btn" href={`/book/${slug}`}>Neue Buchung starten</a>
+      <a className="pub-btn" href={`/book/${slug}`}>{t("pay.newBooking")}</a>
       <LegalFooter brand={booking.brand} />
     </main>
   );
 
   if (booking.status === "cancelled") {
-    return problem("Die Zahlungsfrist ist abgelaufen und die Buchung wurde storniert. Bitte buchen Sie erneut.");
+    return problem(t("pay.expiredCancelled"));
   }
 
   const payment = booking.payments[0];
   const account = payment?.paymentAccountId ? await loadAccountById(payment.paymentAccountId) : null;
   if (!payment?.stripePaymentIntentId || !account?.keys) {
-    return problem("Online-Zahlung ist zurzeit nicht verfügbar. Bitte kontaktieren Sie uns.");
+    return problem(t("pay.unavailable"));
   }
 
   let intent;
   try {
     intent = await retrievePaymentIntent(account.keys.secretKey, payment.stripePaymentIntentId);
   } catch {
-    return problem("Die Zahlung konnte nicht geladen werden. Bitte versuchen Sie es in einem Moment erneut.");
+    return problem(t("pay.loadFailed"));
   }
   // Paid already (the webhook may still be on its way): the confirmation page waits for it
   if (intent.status === "succeeded" || intent.status === "processing") redirect(`/book/${slug}/booked/${code}`);
   if (intent.status === "canceled" || !intent.client_secret) {
-    return problem("Die Zahlungsfrist ist abgelaufen. Bitte buchen Sie erneut.");
+    return problem(t("pay.expired"));
   }
 
   return (
     <main className="pub-wrap">
       <section className="pub-card">
-        <h2>Zahlung für Buchung {booking.code}</h2>
+        <h2>{t("pay.title", { code: booking.code })}</h2>
         <div className="pub-sum">
-          <span>Anreise: {formatBerlin(booking.arrivalAt)} Uhr</span>
-          <span>Abreise: {formatBerlin(booking.departureAt)} Uhr</span>
-          <span>{totalLabel("Gesamtpreis", booking.brand.company?.smallBusiness)}: {formatEuro(booking.priceCents)} €</span>
+          <span>{t("stay.arrival", { at: formatDateTime(booking.arrivalAt, locale) })}</span>
+          <span>{t("stay.departure", { at: formatDateTime(booking.departureAt, locale) })}</span>
+          <span>{t(booking.brand.company?.smallBusiness ? "stay.total" : "stay.totalVat", { price: formatMoney(booking.priceCents, locale) })}</span>
         </div>
         <p className="pub-muted" style={{ margin: 0 }}>
-          Ihre Buchung wird erst nach erfolgreicher Zahlung bestätigt. Bitte schließen Sie die Zahlung innerhalb weniger Minuten ab.
+          {t("pay.info")}
         </p>
       </section>
       <PaymentForm
@@ -93,7 +95,7 @@ export default async function PayPage({ params }: { params: Promise<{ brand: str
         clientSecret={intent.client_secret}
         brandSlug={slug}
         code={booking.code}
-        amountLabel={`${formatEuro(booking.priceCents)} €`}
+        amountLabel={formatMoney(booking.priceCents, locale)}
       />
       <LegalFooter brand={booking.brand} />
     </main>
