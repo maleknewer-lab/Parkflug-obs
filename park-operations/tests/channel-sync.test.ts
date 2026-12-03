@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 import assert from "node:assert/strict";
-import { adapterFor, eurToCents, getJson, latestPerRef, parseXpark, parseXparkProducts, syncBlocker, xparkAdapter, type ChannelAdapter } from "../lib/channels/adapters";
+import { adapterFor, connectionBlocker, eurToCents, getJson, latestPerRef, parseXpark, parseXparkProducts, syncBlocker, xparkAdapter, type ChannelAdapter } from "../lib/channels/adapters";
 import { openConflict, overCapacity } from "../lib/channels/conflict";
 import { nextCursor, planSync, runSummary, validateIncoming, type ExistingBooking, type IncomingBooking } from "../lib/channels/sync";
 
@@ -109,7 +109,7 @@ describe("runSummary", () => {
 
 describe("syncBlocker / adapters", () => {
   const ready: ChannelAdapter = { ...xparkAdapter, ready: true };
-  const c = { active: true, intake: "API_PULL", kind: "XPARK", apiBaseUrl: "https://x-park.test", apiKeyEnv: "XPARK_API_KEY_DUS" };
+  const c = { active: true, intake: "API_PULL", kind: "XPARK", apiBaseUrl: "https://x-parkairport.de", apiKeyEnv: "XPARK_API_KEY_DUS" };
   it("X-Park adapter is ready (format confirmed 2026-12-03)", () => {
     assert.equal(adapterFor("XPARK"), xparkAdapter);
     assert.equal(adapterFor("PORTAL"), null);
@@ -124,6 +124,14 @@ describe("syncBlocker / adapters", () => {
     assert.ok(syncBlocker({ ...c, apiKeyEnv: null }, env, ready));
     assert.ok(syncBlocker(c, {}, ready)?.includes("XPARK_API_KEY_DUS"));
     assert.ok(syncBlocker({ ...c, kind: "PORTAL" }, env, null));
+  });
+  it("S3: a stored row with another host or a non-channel variable is refused before any call", () => {
+    const env = { XPARK_API_KEY_DUS: "k", AUTH_SECRET: "s", CHANNEL_API_KEY_X: "k" };
+    assert.ok(syncBlocker({ ...c, apiBaseUrl: "https://attacker.example" }, env, ready));
+    assert.ok(syncBlocker({ ...c, apiBaseUrl: "https://x-parkairport.de.attacker.example" }, env, ready));
+    assert.ok(syncBlocker({ ...c, apiKeyEnv: "AUTH_SECRET" }, env, ready));
+    assert.equal(connectionBlocker({ ...c, apiKeyEnv: "CHANNEL_API_KEY_X" }, env, ready), null);
+    assert.ok(connectionBlocker({ ...c, apiKeyEnv: "STRIPE_SECRET_KEY" }, env, ready));
   });
   it("X-Park fetch: path, changed_since, cursor pages, bearer key; key never in the error", async () => {
     const seen: { url: string; auth: string | null }[] = [];

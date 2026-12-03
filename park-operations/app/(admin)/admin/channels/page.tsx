@@ -2,7 +2,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
 import { addRateMapAction, createChannelAction, deleteRateMapAction, syncChannelNowAction, updateChannelAction } from "@/app/actions/channels";
-import { adapterFor, syncBlocker, type PortalProduct } from "@/lib/channels/adapters";
+import { adapterFor, connectionBlocker, syncBlocker, type PortalProduct } from "@/lib/channels/adapters";
 import { runSummary } from "@/lib/channels/sync";
 import { allowedBrandIds } from "@/lib/booking/auth";
 import { CHANNEL_KINDS, formatPercentBp, INTAKES } from "@/lib/channels";
@@ -103,10 +103,11 @@ export default async function ChannelsPage({ searchParams }: { searchParams: Pro
   let portalProducts: { ok: true; products: PortalProduct[] } | { ok: false; error: string } | null = null;
   if (productChannel) {
     const adapter = adapterFor(productChannel.kind);
-    const key = productChannel.apiKeyEnv ? process.env[productChannel.apiKeyEnv] : undefined;
-    portalProducts = !adapter?.listProducts || !productChannel.apiBaseUrl || !key
-      ? { ok: false, error: syncBlocker(productChannel, process.env, adapter) ?? "Anschluss noch nicht fertig" }
-      : await adapter.listProducts({ baseUrl: productChannel.apiBaseUrl, apiKey: key, fetchImpl: fetch });
+    // S3: the same checks as the automatic pull (allowed host, channel key name) before the key leaves the server
+    const blocked = connectionBlocker(productChannel, process.env, adapter);
+    portalProducts = blocked || !adapter?.listProducts
+      ? { ok: false, error: blocked ?? "Anschluss noch nicht fertig" }
+      : await adapter.listProducts({ baseUrl: productChannel.apiBaseUrl!, apiKey: process.env[productChannel.apiKeyEnv!]!, fetchImpl: fetch });
   }
   const keep = <input type="hidden" name="returnBrand" value={b.id} />;
 

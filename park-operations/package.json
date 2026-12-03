@@ -14,7 +14,9 @@
     "db:seed": "tsx prisma/seed.ts",
     "user:create": "tsx prisma/create-user.ts",
     "seed:parkflug-prices": "tsx prisma/seed-parkflug-prices.ts && tsx prisma/seed-brand-look.ts",
-    "seed:brand-look": "tsx prisma/seed-brand-look.ts"
+    "seed:brand-look": "tsx prisma/seed-brand-look.ts",
+    "e2e": "playwright test",
+    "e2e:report": "playwright show-report e2e-report"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
@@ -35,6 +37,7 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.0.0",
+    "@playwright/test": "^1.63.0",
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^22.0.0",
     "@types/nodemailer": "^6.4.24",

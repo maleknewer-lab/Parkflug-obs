@@ -4,6 +4,7 @@
 // the cron does not call the portal at all (no guessing with live data).
 
 import type { IncomingBooking } from "./sync";
+import { isAllowedApiUrl, isChannelKeyName } from "./index";
 
 export type FetchResult =
   | { ok: true; httpStatus: number; items: unknown[]; complete: boolean }
@@ -217,10 +218,24 @@ export type SyncChannelConfig = { active: boolean; intake: string; kind: string;
 export function syncBlocker(c: SyncChannelConfig, env: Record<string, string | undefined>, adapter: ChannelAdapter | null): string | null {
   if (!c.active) return "Kanal ist aus";
   if (c.intake !== "API_PULL") return "Eingang ist nicht „API – wir holen ab“";
+  return connectionBlocker(c, env, adapter);
+}
+
+/**
+ * Why the portal's API cannot be called with this channel's settings (null = it can). Checked again right
+ * before every call (S3): rows saved before the stricter rules, or edited in the database, are refused too.
+ */
+export function connectionBlocker(
+  c: Pick<SyncChannelConfig, "kind" | "apiBaseUrl" | "apiKeyEnv">,
+  env: Record<string, string | undefined>,
+  adapter: ChannelAdapter | null,
+): string | null {
   if (!adapter) return "Für dieses Portal gibt es noch keinen Anschluss (Integrationsunterlagen fehlen)";
   if (!adapter.ready) return adapter.notReadyReason ?? "Anschluss noch nicht fertig";
   if (!c.apiBaseUrl) return "API-Adresse fehlt";
+  if (!isAllowedApiUrl(c.apiBaseUrl, c.kind)) return "API-Adresse ist für dieses Portal nicht erlaubt";
   if (!c.apiKeyEnv) return "Variable für den API-Schlüssel fehlt";
+  if (!isChannelKeyName(c.apiKeyEnv)) return "Variable für den API-Schlüssel ist nicht erlaubt (XPARK_API_KEY_… / CHANNEL_API_KEY_…)";
   if (!env[c.apiKeyEnv]) return `Variable ${c.apiKeyEnv} ist auf dem Server nicht gesetzt`;
   return null;
 }
