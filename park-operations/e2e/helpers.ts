@@ -83,3 +83,26 @@ export async function adminBookingCodes(page: Page, search: string): Promise<str
   await expect(page.locator("table.ui-tbl")).toBeVisible();
   return page.locator("table.ui-tbl a.ui-code").allInnerTexts();
 }
+
+// Berlin wall-clock "YYYY-MM-DDTHH:mm" `days` from today at `time` (for datetime-local fields of the admin).
+export const berlinDateTime = (days: number, time = "10:00") => `${berlinDate(days)}T${time}`;
+
+// Draws a short line on the signature canvas (mouse = finger on the phone).
+export async function sign(page: Page) {
+  const pad = page.locator("canvas.sig").first();
+  await pad.scrollIntoViewIfNeeded();
+  const box = (await pad.boundingBox())!;
+  await page.mouse.move(box.x + 20, box.y + box.height / 2);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i++) await page.mouse.move(box.x + 20 + i * 25, box.y + box.height / 2 + (i % 2 ? 15 : -15));
+  await page.mouse.up();
+  await expect(page.locator('input[name="signature"]')).not.toHaveValue("");
+}
+
+// Euro text "1.234,50 €" / "€1,234.50" → cents
+export function cents(text: string): number {
+  const t = text.replace(/[^\d,.-]/g, "");
+  const de = /,\d{2}$/.test(t);
+  const n = de ? t.replace(/\./g, "").replace(",", ".") : t.replace(/,/g, "");
+  return Math.round(Number(n) * 100);
+}
