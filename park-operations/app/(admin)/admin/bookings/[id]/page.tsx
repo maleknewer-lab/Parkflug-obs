@@ -13,13 +13,14 @@ import { bookingFormValues, manualPriceOf } from "@/lib/booking/values";
 import { withContact } from "@/lib/booking/contact";
 import { db } from "@/lib/db";
 import { historyValue } from "@/lib/format";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
+import { serverText } from "@/lib/server-text";
 import { activeInvoice, invoiceStatus, manualCreateError } from "@/lib/invoices";
-import { formatBerlin, priceDifference } from "@/lib/pricing";
-import { formatEuro } from "@/lib/rates/form";
+import { priceDifference } from "@/lib/pricing";
 import { Check, Field, Message } from "../../rates/ui";
 import { BookingFields } from "../fields";
 import { KeepForm } from "../keep-form";
+import { formatAmount, formatDateTime, formatMoney } from "@/lib/i18n";
 
 const STATUS_CHIP = { unconfirmed: "amber", confirmed: "ok", cancelled: "warn" } as const;
 // Message kinds / statuses with a translation (key "kind_<kind>" / "msgStatus_<status>"); others are shown as stored
@@ -31,7 +32,6 @@ const MESSAGE_STATUSES = new Set(["sent", "delivered", "read", "skipped", "faile
 
 type Breakdown = { lines?: { label: string; quantity: number; totalCents: number }[] } | null;
 
-const show = historyValue; // ISO times → Berlin time
 
 // Booking page, laid out like the prototype: header with status chips, cards for customer, trip, price, notes,
 // then price check, edit, cancel and history.
@@ -45,6 +45,11 @@ export default async function BookingPage({
   const me = await requireOffice();
   const t = await getTranslations("adminBookingDetail");
   const ta = await getTranslations("admin");
+  const locale = await getLocale();
+  const sx = (x: string | null | undefined) => serverText(x, locale);
+  const th = await getTranslations("history");
+  const show = (v: unknown) => sx(historyValue(v, locale)); // ISO times → Berlin time, German reasons → reader language
+  const actionLabel = (a: string) => (th.has(a) ? th(a) : a);
   const { id } = await params;
   const sp = await searchParams;
 
@@ -140,7 +145,7 @@ export default async function BookingPage({
 
       {cancelled && (
         <div className="ui-banner">
-          {b.cancelledAt ? t("cancelledOn", { date: formatBerlin(b.cancelledAt) }) : t("cancelled")} –{" "}
+          {b.cancelledAt ? t("cancelledOn", { date: formatDateTime(b.cancelledAt, locale) }) : t("cancelled")} –{" "}
           {b.cancelFree ? t("cancelFree") : t("cancelLate")}.
         </div>
       )}
@@ -154,8 +159,8 @@ export default async function BookingPage({
 
       <section className="card pad ui-stack" style={{ gap: 8 }}>
         <div className="ui-sec-t">{t("tripVehicle")}</div>
-        <div className="ui-kv"><span>{t("arrival")}</span><span>{formatBerlin(b.arrivalAt)}{b.outboundFlight ? ` · ${t("flight", { no: b.outboundFlight })}` : ""}</span></div>
-        <div className="ui-kv"><span>{t("departure")}</span><span>{formatBerlin(b.departureAt)}{b.returnFlight ? ` · ${t("flight", { no: b.returnFlight })}` : ""}</span></div>
+        <div className="ui-kv"><span>{t("arrival")}</span><span>{formatDateTime(b.arrivalAt, locale)}{b.outboundFlight ? ` · ${t("flight", { no: b.outboundFlight })}` : ""}</span></div>
+        <div className="ui-kv"><span>{t("departure")}</span><span>{formatDateTime(b.departureAt, locale)}{b.returnFlight ? ` · ${t("flight", { no: b.returnFlight })}` : ""}</span></div>
         <div className="ui-kv">
           <span>{t("vehicle")}</span>
           <span><span className="ui-plate">{b.plate}</span>{b.vehicle ? ` · ${b.vehicle}` : ""}{b.oversize ? ` · ${t("oversize")}` : ""}</span>
@@ -176,13 +181,13 @@ export default async function BookingPage({
         <div className="ui-sec-t">{t("price")}</div>
         {bd?.lines?.map((l, i) => (
           <div className="ui-kv" key={i}>
-            <span>{l.quantity > 1 ? `${l.quantity}× ` : ""}{l.label}</span>
-            <span className="ui-price">{formatEuro(l.totalCents)} €</span>
+            <span>{l.quantity > 1 ? `${l.quantity}× ` : ""}{sx(l.label)}</span>
+            <span className="ui-price">{formatMoney(l.totalCents, locale)}</span>
           </div>
         ))}
         <div className="ui-kv tot">
           <span>{manual !== null ? t("totalManual") : ta("total")}</span>
-          <span className="ui-price">{formatEuro(b.priceCents)} €</span>
+          <span className="ui-price">{formatMoney(b.priceCents, locale)}</span>
         </div>
         <span className="ui-meta">
           {b.paid
@@ -195,9 +200,9 @@ export default async function BookingPage({
           <span className="ui-meta">
             {t("channelLine", {
               name: b.channel.name,
-              gross: formatEuro(b.priceCents),
-              commission: formatEuro(b.commissionCents ?? 0),
-              net: formatEuro(b.priceCents - (b.commissionCents ?? 0)),
+              gross: formatAmount(b.priceCents, locale),
+              commission: formatAmount(b.commissionCents ?? 0, locale),
+              net: formatAmount(b.priceCents - (b.commissionCents ?? 0), locale),
             })}
           </span>
         )}
@@ -224,20 +229,20 @@ export default async function BookingPage({
             return (
               <div key={i.id} className="ui-kv">
                 <span>
-                  <b>{i.number}</b> · {formatBerlin(i.issuedAt)}
+                  <b>{i.number}</b> · {formatDateTime(i.issuedAt, locale)}
                   {i.originalInvoice ? ` · ${t("forInvoice", { number: i.originalInvoice.number })}` : ""}
-                  {i.reason ? ` · ${i.reason}` : ""}
+                  {i.reason ? ` · ${sx(i.reason)}` : ""}
                 </span>
                 <span>
                   <span className={`ui-chip ${chip}`}>{t(`invStatus_${st}`)}</span>{" "}
-                  <span className="ui-price">{formatEuro(i.grossCents)} €</span>{" "}
+                  <span className="ui-price">{formatMoney(i.grossCents, locale)}</span>{" "}
                   <a className="btn soft sm" href={`/api/invoices/${i.id}/pdf`} target="_blank" rel="noopener">{t("view")}</a>{" "}
                   <a className="btn soft sm" href={`/api/invoices/${i.id}/pdf?download=1`}>PDF</a>{" "}
                   <form action={sendInvoiceAction} style={{ display: "inline" }}>
                     <input type="hidden" name="invoiceId" value={i.id} />
                     <button className="btn soft sm" type="submit">{i.sentAt ? t("resend") : t("send")}</button>
                   </form>
-                  {i.sentAt && <span className="ui-meta"> · {t("sentAt", { date: formatBerlin(i.sentAt) })}</span>}
+                  {i.sentAt && <span className="ui-meta"> · {t("sentAt", { date: formatDateTime(i.sentAt, locale) })}</span>}
                 </span>
               </div>
             );
@@ -266,12 +271,12 @@ export default async function BookingPage({
       {!cancelled && !b.channelId && (
         <section className="card pad ui-stack" style={{ gap: 8 }}>
           <div className="ui-sec-t">{t("priceCheck")}</div>
-          {calc && !calc.ok && <div className="ui-banner">⚠ {t("checkImpossible", { error: calc.error })}</div>}
+          {calc && !calc.ok && <div className="ui-banner">⚠ {t("checkImpossible", { error: sx(calc.error) })}</div>}
           {calc?.ok && calcDiff && (
             <>
               <span className="ui-meta">{t("checkExplain")}</span>
-              <div className="ui-kv"><span>{t("recalculated")}</span><span className="ui-price">{formatEuro(calc.result.totalCents)} €</span></div>
-              <div className="ui-kv"><span>{t("stored")}</span><span className="ui-price">{formatEuro(b.priceCents)} €</span></div>
+              <div className="ui-kv"><span>{t("recalculated")}</span><span className="ui-price">{formatMoney(calc.result.totalCents, locale)}</span></div>
+              <div className="ui-kv"><span>{t("stored")}</span><span className="ui-price">{formatMoney(b.priceCents, locale)}</span></div>
               {calcDiff.kind === "none" && manual === null ? (
                 <span className="ui-chip ok" style={{ alignSelf: "flex-start" }}>{t("priceMatches")}</span>
               ) : (
@@ -279,7 +284,7 @@ export default async function BookingPage({
                   {calcDiff.kind !== "none" && (
                     <b>
                       {t("difference", {
-                        amount: `${calcDiff.differenceCents > 0 ? "+" : ""}${formatEuro(calcDiff.differenceCents)}`,
+                        amount: `${calcDiff.differenceCents > 0 ? "+" : ""}${formatAmount(calcDiff.differenceCents, locale)}`,
                         kind: calcDiff.kind === "extra_payment" ? t("extraPayment") : t("refund"),
                       })}
                     </b>
@@ -307,9 +312,9 @@ export default async function BookingPage({
             <span className="ui-mono">{b.returnFlight}{fl?.origin ? ` · ${t("fromOrigin", { origin: fl.origin })}` : ""}</span>
             <span>
               {flLabel ? (
-                <span className={`ui-chip ${flLabel.tone === "ok" ? "ok" : flLabel.tone === "muted" ? "" : flLabel.tone}`}>{flLabel.text}</span>
+                <span className={`ui-chip ${flLabel.tone === "ok" ? "ok" : flLabel.tone === "muted" ? "" : flLabel.tone}`}>{sx(flLabel.text)}</span>
               ) : fl?.error ? (
-                <span className="ui-chip warn">{fl.error}</span>
+                <span className="ui-chip warn">{sx(fl.error)}</span>
               ) : (
                 <span className="ui-meta">{t("notChecked")}</span>
               )}
@@ -317,10 +322,10 @@ export default async function BookingPage({
           </div>
           {fl && (
             <span className="ui-meta">
-              {t("checkedAt", { date: formatBerlin(fl.checkedAt) })}
-              {fl.scheduledAt ? ` · ${t("scheduledAt", { date: formatBerlin(fl.scheduledAt) })}` : ""}
-              {fl.expectedAt ? ` · ${t("expectedAt", { date: formatBerlin(fl.expectedAt) })}` : ""}
-              {fl.actualAt ? ` · ${t("landedAt", { date: formatBerlin(fl.actualAt) })}` : ""} · {t("calls", { n: fl.calls })}
+              {t("checkedAt", { date: formatDateTime(fl.checkedAt, locale) })}
+              {fl.scheduledAt ? ` · ${t("scheduledAt", { date: formatDateTime(fl.scheduledAt, locale) })}` : ""}
+              {fl.expectedAt ? ` · ${t("expectedAt", { date: formatDateTime(fl.expectedAt, locale) })}` : ""}
+              {fl.actualAt ? ` · ${t("landedAt", { date: formatDateTime(fl.actualAt, locale) })}` : ""} · {t("calls", { n: fl.calls })}
             </span>
           )}
           {flightApiReady() ? (
@@ -336,7 +341,7 @@ export default async function BookingPage({
 
       <section className="card pad ui-stack" style={{ gap: 8 }}>
         <div className="ui-sec-t">{t("messages")}</div>
-        <span className="ui-meta">{b.whatsappOptInAt ? t("whatsappYes", { phone: b.whatsappPhone ?? "—", date: formatBerlin(b.whatsappOptInAt) }) : t("whatsappNo")}</span>
+        <span className="ui-meta">{b.whatsappOptInAt ? t("whatsappYes", { phone: b.whatsappPhone ?? "—", date: formatDateTime(b.whatsappOptInAt, locale) }) : t("whatsappNo")}</span>
         {b.status === "confirmed" ? (
           <form action={sendConfirmationAction}>
             <input type="hidden" name="id" value={b.id} />
@@ -360,11 +365,11 @@ export default async function BookingPage({
           <div key={m.id} className="ui-kv">
             <span>
               {m.kind && MESSAGE_KINDS.has(m.kind) ? t(`kind_${m.kind}`) : m.kind} · {m.to}
-              {m.error ? <span className="ui-meta"> · {m.error}</span> : null}
+              {m.error ? <span className="ui-meta"> · {sx(m.error)}</span> : null}
             </span>
             <span>
               <span className={`ui-chip ${["sent", "delivered", "read"].includes(m.status) ? "ok" : m.status === "failed" ? "warn" : "amber"}`}>{MESSAGE_STATUSES.has(m.status) ? t(`msgStatus_${m.status}`) : m.status}</span>{" "}
-              <span className="ui-meta">{formatBerlin(m.createdAt)}</span>
+              <span className="ui-meta">{formatDateTime(m.createdAt, locale)}</span>
             </span>
           </div>
         ))}
@@ -407,8 +412,8 @@ export default async function BookingPage({
               <input type="hidden" name="id" value={b.id} />
               <span>
                 {policy.free
-                  ? t("freeUntil", { date: formatBerlin(policy.deadline) })
-                  : t("deadlinePassed", { date: formatBerlin(policy.deadline) })}
+                  ? t("freeUntil", { date: formatDateTime(policy.deadline, locale) })
+                  : t("deadlinePassed", { date: formatDateTime(policy.deadline, locale) })}
               </span>
               {!policy.free && <Check label={t("waive")} name="waive" checked={false} />}
               <Check label={t("notify")} name="notify" checked={true} />
@@ -427,7 +432,7 @@ export default async function BookingPage({
           const who = a.user?.name ?? (b.source === "WEBSITE" ? t("whoWebsite") : t("whoSystem"));
           return (
             <div key={a.id} className="ui-hist">
-              <span className="ui-meta">{formatBerlin(a.createdAt)} · {who} · {a.action}</span>
+              <span className="ui-meta">{formatDateTime(a.createdAt, locale)} · {who} · {actionLabel(a.action)}</span>
               {Object.entries(changes).map(([field, c]) => (
                 <div key={field}>{field}: {show(c.from)} → {show(c.to)}</div>
               ))}

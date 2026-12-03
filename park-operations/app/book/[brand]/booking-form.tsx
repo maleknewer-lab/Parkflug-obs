@@ -6,6 +6,7 @@ import { quotePublicAction, type PublicQuoteView } from "@/app/actions/public-qu
 import { useLocale, useTranslations } from "next-intl";
 import { formatMoney } from "@/lib/i18n";
 import { defaultChoice, type MethodAvailability, type PaymentChoice } from "@/lib/payments/methods";
+import { ServerText } from "@/components/server-text";
 
 // Public booking form: one page with six steps and a live summary — the layout of the approved prototype.
 // The price shown comes from the server (quotePublicAction); the final price is calculated again when the
@@ -393,7 +394,7 @@ export function BookingForm(props: {
             </span>
           </label>
 
-          {state.error && <div className="pub-error" role="alert" style={{ marginTop: 12 }}>⚠ {state.error}</div>}
+          {state.error && <div className="pub-error" role="alert" style={{ marginTop: 12 }}>⚠ <ServerText text={state.error} /></div>}
           <button type="submit" className="pub-btn go lg" disabled={pending} style={{ marginTop: 12 }}>
             {pending ? t("wait") : online ? t("toPayment") : t("bookNow")}
           </button>

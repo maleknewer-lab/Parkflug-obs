@@ -3,12 +3,13 @@
 import { useActionState } from "react";
 import { useTranslations } from "next-intl";
 import { createStaffAction, resetPasswordAction, sendPasswordLinkAction, type StaffState } from "@/app/actions/staff";
+import { ServerText } from "@/components/server-text";
 
 function Result({ s }: { s: StaffState }) {
   const t = useTranslations("adminStaff");
   return (
     <>
-      <div className="err" role="alert">{s.error}</div>
+      <div className="err" role="alert"><ServerText text={s.error} /></div>
       {s.ok && (
         <div className="card pad grid tight">
           <b>{s.ok}</b>

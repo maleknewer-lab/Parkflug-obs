@@ -7,26 +7,29 @@
 // Styling: .trade-* / .seg / .tip from styles/app.css (tokens --accent / --red / --line / --muted).
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { candles, movingAverage, RANGES, rangeStats, type RangeKey } from "@/lib/reports/revenue";
+import { formatMoney, intlLocale } from "@/lib/i18n";
 
 // Drawn in real pixels of the container (not scaled down), so the labels stay readable on a phone.
 const L = 6;
 const T = 10;
 
-const eur = (cents: number) =>
-  (cents / 100).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
-const short = (cents: number) => {
-  const v = cents / 100;
-  if (Math.abs(v) >= 1000) return (v / 1000).toLocaleString("de-DE", { maximumFractionDigits: 1 }) + "k €";
-  return Math.round(v).toLocaleString("de-DE") + " €";
-};
-const dm = (key: string) => `${key.slice(8, 10)}.${key.slice(5, 7)}.`;
-const dmy = (key: string) => `${key.slice(8, 10)}.${key.slice(5, 7)}.${key.slice(0, 4)}`;
 
 export function RevenueChart(props: { days: string[]; values: number[]; initialRange?: RangeKey; title?: string }) {
   const { days, values } = props;
   const t = useTranslations("revenueChart");
+  const locale = useLocale();
+  const nf = intlLocale(locale);
+  const en = locale === "en";
+  const eur = (cents: number) => formatMoney(cents, locale);
+  const short = (cents: number) => {
+    const v = cents / 100;
+    const n = Math.abs(v) >= 1000 ? (v / 1000).toLocaleString(nf, { maximumFractionDigits: 1 }) + "k" : Math.round(v).toLocaleString(nf);
+    return en ? `€${n}` : `${n} €`;
+  };
+  const dm = (key: string) => (en ? `${key.slice(8, 10)}/${key.slice(5, 7)}` : `${key.slice(8, 10)}.${key.slice(5, 7)}.`);
+  const dmy = (key: string) => (en ? `${key.slice(8, 10)}/${key.slice(5, 7)}/${key.slice(0, 4)}` : `${key.slice(8, 10)}.${key.slice(5, 7)}.${key.slice(0, 4)}`);
   const [range, setRange] = useState<RangeKey>(props.initialRange ?? "3M");
   const [mode, setMode] = useState<"line" | "candle">("line");
   const [hover, setHover] = useState<number | null>(null);
@@ -105,7 +108,7 @@ export function RevenueChart(props: { days: string[]; values: number[]; initialR
           <div className="l">{t("header", { title: props.title ?? t("revenue"), range })}</div>
           <div className="v num">{eur(stats.totalCents)}</div>
           <div className={`chg ${up ? "up" : "dn"}`}>
-            {up ? "▲" : "▼"} {stats.changePct === null ? t("new") : `${stats.changePct >= 0 ? "+" : ""}${stats.changePct.toLocaleString("de-DE", { maximumFractionDigits: 1 })} %`}
+            {up ? "▲" : "▼"} {stats.changePct === null ? t("new") : `${stats.changePct >= 0 ? "+" : ""}${stats.changePct.toLocaleString(nf, { maximumFractionDigits: 1 })} %`}
             {" · "}{stats.changeCents >= 0 ? "+" : "−"}{eur(Math.abs(stats.changeCents))}{" "}
             <span className="muted" style={{ fontWeight: 500 }}>{t("vsPrevious")}</span>
           </div>

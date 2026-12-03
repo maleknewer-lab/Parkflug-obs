@@ -1,15 +1,17 @@
 import Link from "next/link";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
+import { serverText } from "@/lib/server-text";
 import { closeDayAction, handoverAction } from "@/app/actions/cash";
 import { allowedBrandIds } from "@/lib/booking/auth";
 import { allowedDay, closingMath, summarizeDay } from "@/lib/cash/day";
 import { loadCashDay, loadRegisters } from "@/lib/cash/server";
 import { cashScope } from "@/lib/permissions";
 import { berlinDateKey } from "@/lib/pricing/dates";
-import { formatEuro } from "@/lib/rates/form";
 import { requirePath } from "@/lib/session";
 import { berlinDayRange, shiftDay } from "@/lib/transfers/day";
 import { dayLabel, timeOf } from "@/components/transfers";
+import { ServerText } from "@/components/server-text";
+import { formatInputAmount, formatMoney, intlLocale } from "@/lib/i18n";
 
 // Tageskasse, as in docs/ui-html/kasse.html. One register per company (legal entity). Scope per role
 // (lib/permissions cashScope): admin any day + closing history, Büro today, Fahrer only own cash today.
@@ -17,10 +19,11 @@ import { dayLabel, timeOf } from "@/components/transfers";
 export const dynamic = "force-dynamic";
 
 const SOURCES = ["PARTNER_PORTAL", "XPARK", "WEBSITE", "PHONE"] as const;
-const eur = (c: number) => `${formatEuro(c)} €`;
-const dateDe = (d: Date) => new Intl.DateTimeFormat("de-DE", { timeZone: "UTC", day: "2-digit", month: "2-digit", year: "numeric" }).format(d);
+const dateDe = (d: Date, locale: string) => new Intl.DateTimeFormat(intlLocale(locale), { timeZone: "UTC", day: "2-digit", month: "2-digit", year: "numeric" }).format(d);
 
 export default async function CashPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const locale = await getLocale();
+  const eur = (c: number) => formatMoney(c, locale);
   const me = await requirePath("/admin/cash");
   const t = await getTranslations("adminCash");
   const srcLabel = (s: string) => ((SOURCES as readonly string[]).includes(s) ? t(`source_${s}`) : s);
@@ -104,7 +107,7 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
       <div className="ph">
         <div>
           <h1>{t("title")}{own ? t("titleOwn") : ""}</h1>
-          <p>{dayLabel(range.start)}{registers.length > 1 ? ` · ${register.name}` : ""}</p>
+          <p>{dayLabel(range.start, locale)}{registers.length > 1 ? ` · ${serverText(register.name, locale)}` : ""}</p>
         </div>
         <div className="ph-tools">
           {scope === "any-day" && (
@@ -121,15 +124,15 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
           {registers.length > 1 && (
             <div className="seg">
               {registers.map((r) => (
-                <Link key={r.key} className={r.key === register.key ? "on" : ""} href={href({ register: r.key })}>{r.name}</Link>
+                <Link key={r.key} className={r.key === register.key ? "on" : ""} href={href({ register: r.key })}>{serverText(r.name, locale)}</Link>
               ))}
             </div>
           )}
         </div>
       </div>
 
-      {saved && <div className="banner" role="status">✓ {saved}</div>}
-      {error && <div className="banner warn" role="alert">{error}</div>}
+      {saved && <div className="banner" role="status">✓ <ServerText text={saved} /></div>}
+      {error && <div className="banner warn" role="alert"><ServerText text={error} /></div>}
 
       {own ? (
         <div className="kgrid">
@@ -155,7 +158,7 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
           <div className="kgrid align-end">
             <label className="field">
               {t("amount")}
-              <input className="inp mono" name="amount" inputMode="decimal" defaultValue={formatEuro(mine!.holdingCents)} />
+              <input className="inp mono" name="amount" inputMode="decimal" defaultValue={formatInputAmount(mine!.holdingCents, locale)} />
             </label>
             <button className="btn" type="submit">{t("handoverSave")}</button>
           </div>
@@ -220,11 +223,11 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
             </div>
             <label className="field">
               {t("float")}
-              <input className="inp mono" name="float" inputMode="decimal" defaultValue={formatEuro(register.openingFloatCents)} />
+              <input className="inp mono" name="float" inputMode="decimal" defaultValue={formatInputAmount(register.openingFloatCents, locale)} />
             </label>
             <label className="field">
               {t("counted")}
-              <input className="inp mono" name="counted" inputMode="decimal" placeholder={formatEuro(preview.expectedCents)} required />
+              <input className="inp mono" name="counted" inputMode="decimal" placeholder={formatInputAmount(preview.expectedCents, locale)} required />
             </label>
             <label className="field">
               {t("note")}
@@ -267,7 +270,7 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
               {closingsShown.length === 0 && <tr><td colSpan={5} className="muted">{t("noClosing")}</td></tr>}
               {closingsShown.map((c) => (
                 <tr key={c.id}>
-                  <td className="mono">{dateDe(c.date)}</td>
+                  <td className="mono">{dateDe(c.date, locale)}</td>
                   <td>{c.user.name} · {timeOf(c.createdAt)}{c.note ? <div className="meta">{c.note}</div> : null}</td>
                   <td className="num r">{eur(c.expectedCents)}</td>
                   <td className="num r">{eur(c.countedCents)}</td>

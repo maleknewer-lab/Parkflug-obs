@@ -11,9 +11,9 @@ import {
   updateBrandShuttleCapAction,
 } from "@/app/actions/rates";
 import { dateColumnKey, MAX_TIERS, readTiers, seasonCalendar } from "@/lib/pricing";
-import { formatEuro } from "@/lib/rates/form";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Check, Field, LOT_LABEL, SERVICE_LABEL } from "./ui";
+import { formatInputAmount } from "@/lib/i18n";
 
 // Phase 7 parts of "Tarife & Preise" (docs/ui-html/tarife.html: "Saisons & Zeiträume", rate cards with
 // Grundpreis / season tabs and "Alle + %", "Preisautomatik nach Auslastung"). Server components only.
@@ -176,6 +176,7 @@ export function SeasonsCard({ brandId, seasons, selected, now }: { brandId: stri
 
 /** One rate: tabs Grundpreis / seasons, the selected price grid, paste + "± %" helpers. */
 export function RatePriceCard({ brandId, rate, seasons, selected }: { brandId: string; rate: RateRow; seasons: SeasonRow[]; selected: SeasonRow | null }) {
+  const locale = useLocale();
   const t = useTranslations("adminPricing");
   const ta = useTranslations("admin");
   const base = rate.priceTables.find((x) => x.seasonId === null) ?? null;
@@ -238,12 +239,12 @@ export function RatePriceCard({ brandId, rate, seasons, selected }: { brandId: s
             {Array.from({ length: 30 }, (_, i) => (
               <label key={i}>
                 {t("days", { n: i + 1 })}
-                <input name={`d${i + 1}`} inputMode="decimal" autoComplete="off" defaultValue={shown ? formatEuro(shown.dayPriceCents[i]) : ""} />
+                <input name={`d${i + 1}`} inputMode="decimal" autoComplete="off" defaultValue={shown ? formatInputAmount(shown.dayPriceCents[i], locale) : ""} />
               </label>
             ))}
             <label>
               {t("eachExtra")}
-              <input name="extra" inputMode="decimal" autoComplete="off" defaultValue={shown ? formatEuro(shown.extraDayCents) : ""} />
+              <input name="extra" inputMode="decimal" autoComplete="off" defaultValue={shown ? formatInputAmount(shown.extraDayCents, locale) : ""} />
             </label>
           </div>
           <div><button className="btn" type="submit">{selected && !own ? t("createSeasonList", { name: selected.name }) : t("savePrices")}</button></div>

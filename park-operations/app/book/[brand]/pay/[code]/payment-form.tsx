@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
+import { ServerText } from "@/components/server-text";
 
 // Stripe Payment Element. Stripe.js is loaded from js.stripe.com (required by Stripe — card data never
 // touches our server). The publishable key and client secret come from the server (brand → payment account).
@@ -90,7 +91,7 @@ export function PaymentForm({
   return (
     <form onSubmit={pay} className="pub-card">
       <div ref={mountRef} />
-      {error && <div className="pub-error" role="alert">⚠ {error}</div>}
+      {error && <div className="pub-error" role="alert">⚠ <ServerText text={error} /></div>}
       <button type="submit" className="pub-btn" disabled={!ready || busy}>
         {busy ? t("running") : t("payNow", { amount: amountLabel })}
       </button>

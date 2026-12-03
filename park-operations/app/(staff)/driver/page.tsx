@@ -1,16 +1,17 @@
 import Link from "next/link";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 import { allowedBrandIds } from "@/lib/booking/auth";
 import { isValidBookingCode, normalizeBookingCode } from "@/lib/booking/code";
 import { bookingCodeFromScan } from "@/lib/notifications/rules";
 import { QrScanButton } from "@/components/qr-scan";
 import { berlinDateKey } from "@/lib/pricing/dates";
-import { formatEuro } from "@/lib/rates/form";
 import { requirePath } from "@/lib/session";
 import { berlinDayRange, parseLotFilter, type LotFilter, type TransferRow } from "@/lib/transfers";
 import { loadTransferDay, type TransferBooking } from "@/lib/transfers/server";
 import { FlightChip, Notes, openOf, personsText, SeatChips, Tel, timeOf } from "@/components/transfers";
+import { ServerText } from "@/components/server-text";
+import { formatAmount, intlLocale } from "@/lib/i18n";
 
 // Fahrer-App (all staff roles), phone first, as in docs/ui-html/fahrer.html: today's arrivals / pickups
 // with open counts, lot filter, code entry, cash to collect today, one card per car. A card opens the
@@ -21,6 +22,7 @@ export const dynamic = "force-dynamic";
 const LOTS: LotFilter[] = ["alle", "GARAGE", "OUTDOOR"];
 
 export default async function DriverHome({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const locale = await getLocale();
   const me = await requirePath("/driver");
   const [t, tt, ta] = await Promise.all([getTranslations("driver"), getTranslations("transfers"), getTranslations("admin")]);
   const sp = await searchParams;
@@ -65,7 +67,7 @@ export default async function DriverHome({ searchParams }: { searchParams: Promi
         <div className="ph">
           <div>
             <h1>{t("hello", { name: me.name.split(" ")[0] })}</h1>
-            <p>{new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", weekday: "long", day: "numeric", month: "long" }).format(now)}</p>
+            <p>{new Intl.DateTimeFormat(intlLocale(locale), { timeZone: "Europe/Berlin", weekday: "long", day: "numeric", month: "long" }).format(now)}</p>
           </div>
         </div>
 
@@ -88,8 +90,8 @@ export default async function DriverHome({ searchParams }: { searchParams: Promi
           </form>
         </div>
 
-        {errorMsg && <div className="banner warn" role="alert">{errorMsg}</div>}
-        {cashDue > 0 && <div className="banner warn">{t("cashDue", { amount: formatEuro(cashDue) })}</div>}
+        {errorMsg && <div className="banner warn" role="alert"><ServerText text={errorMsg} /></div>}
+        {cashDue > 0 && <div className="banner warn">{t("cashDue", { amount: formatAmount(cashDue, locale) })}</div>}
 
         <div className="jobs">
           {rows.length === 0 && <div className="card empty">{dir === "in" ? t("noArrivals") : t("noPickups")}</div>}
@@ -129,7 +131,7 @@ export default async function DriverHome({ searchParams }: { searchParams: Promi
                   <FlightChip row={r} />
                 </div>
                 <div className="r2">
-                  <span className="chip">{openOf(b) > 0 ? tt("openAmount", { amount: formatEuro(openOf(b)) }) : tt("paid")}</span>
+                  <span className="chip">{openOf(b) > 0 ? tt("openAmount", { amount: formatAmount(openOf(b), locale) }) : tt("paid")}</span>
                   <Link className={`btn sm ${r.done ? "soft" : r.dir === "in" ? "go" : "stop"}`} href={`/driver/${b.code}`}>
                     {r.done ? t("view") : `${r.dir === "in" ? tt("checkIn") : tt("checkOut")} ›`}
                   </Link>

@@ -8,10 +8,9 @@ import {
 } from "@/lib/booking/list";
 import { withContact } from "@/lib/booking/contact";
 import { db } from "@/lib/db";
-import { formatBerlin } from "@/lib/pricing";
-import { formatEuro } from "@/lib/rates/form";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { Pager } from "./pager";
+import { formatDateTime, formatMoney } from "@/lib/i18n";
 
 const STATUS_CHIP = { unconfirmed: "amber", confirmed: "ok", cancelled: "warn" } as const;
 const TABS = ["", "confirmed", "unconfirmed", "cancelled"] as const;
@@ -23,6 +22,7 @@ export default async function BookingsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const locale = await getLocale();
   const me = await requireOffice();
   const t = await getTranslations("adminBookings");
   const ta = await getTranslations("admin");
@@ -169,7 +169,7 @@ export default async function BookingsPage({
               <tr key={b.id} className={b.status === "cancelled" ? "ui-dim" : ""}>
                 <td>
                   <Link className="open ui-code" href={`/admin/bookings/${b.id}`}>{b.code}</Link>
-                  <div className="ui-meta">{formatBerlin(b.createdAt)}</div>
+                  <div className="ui-meta">{formatDateTime(b.createdAt, locale)}</div>
                 </td>
                 <td>
                   <b>{b.customer.firstName} {b.customer.lastName}</b>
@@ -189,9 +189,9 @@ export default async function BookingsPage({
                   </div>
                 </td>
                 <td style={{ whiteSpace: "nowrap", fontSize: 13 }} className="ui-mono">
-                  {formatBerlin(b.arrivalAt)}
+                  {formatDateTime(b.arrivalAt, locale)}
                   <br />
-                  <span className="ui-meta">{formatBerlin(b.departureAt)}</span>
+                  <span className="ui-meta">{formatDateTime(b.departureAt, locale)}</span>
                 </td>
                 <td>
                   {b.rate.name}
@@ -201,7 +201,7 @@ export default async function BookingsPage({
                   <span className={`ui-chip ${STATUS_CHIP[b.status]}`}>{ta(`status_${b.status}`)}</span>
                   {b.paid && <div className="ui-chips"><span className="ui-chip ok">{ta("paid")}</span></div>}
                 </td>
-                <td className="r ui-price">{formatEuro(b.priceCents)} €</td>
+                <td className="r ui-price">{formatMoney(b.priceCents, locale)}</td>
               </tr>
             ))}
           </tbody>

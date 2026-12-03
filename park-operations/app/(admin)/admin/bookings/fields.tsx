@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Check, Field, grid } from "../rates/ui";
-import { formatEuro } from "@/lib/rates/form";
+import { formatAmount } from "@/lib/i18n";
 
 // Booking form fields, shared by "new" and "edit". Server component, no client JS.
 // Laid out as numbered steps.
@@ -54,6 +54,7 @@ export function BookingFields(props: {
   /** New booking only: the brand's active channels (portal bookings entered by the office, Phase 8) */
   channels?: { id: string; name: string; commissionPct: string; paidToPortal: boolean }[];
 }) {
+  const locale = useLocale();
   const t = useTranslations("adminBookingFields");
   const ta = useTranslations("admin");
   const v = props.v ?? {};
@@ -109,7 +110,7 @@ export function BookingFields(props: {
             {props.extras.map((e) => (
               <Field
                 key={e.id}
-                label={t("extraQty", { name: e.name, price: formatEuro(e.priceCents) })}
+                label={t("extraQty", { name: e.name, price: formatAmount(e.priceCents, locale) })}
                 name={`extra_${e.id}`}
                 defaultValue={v[`extra_${e.id}`] ?? "0"}
               />

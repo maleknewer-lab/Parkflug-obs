@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { savePriceTableAction, updateRateAction } from "@/app/actions/rates";
 import { db } from "@/lib/db";
-import { formatEuro } from "@/lib/rates/form";
 import { requireRole } from "@/lib/session";
 import { Check, Field, Message, TriSelect, grid } from "../ui";
 import { RateChips } from "../pricing-parts";
+import { formatInputAmount } from "@/lib/i18n";
 
 // One rate: its settings and its base price table (1–30 days + price per extra day).
 // Season price lists come in Phase 7; the table structure already allows them.
@@ -17,6 +17,7 @@ export default async function RatePage({
   params: Promise<{ rateId: string }>;
   searchParams: Promise<{ saved?: string; error?: string }>;
 }) {
+  const locale = await getLocale();
   await requireRole("admin");
   const t = await getTranslations("adminRateDetail");
   const tp = await getTranslations("adminPricing");
@@ -55,12 +56,12 @@ export default async function RatePage({
           {Array.from({ length: 30 }, (_, i) => (
             <label key={i}>
               {tp("days", { n: i + 1 })}
-              <input name={`d${i + 1}`} inputMode="decimal" autoComplete="off" defaultValue={table ? formatEuro(table.dayPriceCents[i]) : ""} />
+              <input name={`d${i + 1}`} inputMode="decimal" autoComplete="off" defaultValue={table ? formatInputAmount(table.dayPriceCents[i], locale) : ""} />
             </label>
           ))}
           <label>
             {tp("eachExtra")}
-            <input name="extra" inputMode="decimal" autoComplete="off" defaultValue={table ? formatEuro(table.extraDayCents) : ""} />
+            <input name="extra" inputMode="decimal" autoComplete="off" defaultValue={table ? formatInputAmount(table.extraDayCents, locale) : ""} />
           </label>
         </div>
         <div><button className="btn" type="submit">{tp("savePrices")}</button></div>
@@ -80,8 +81,8 @@ export default async function RatePage({
         <span className="ui-meta">{t("overridesHint")}</span>
         <div style={grid}>
           <Field label={t("personsIncluded")} name="personsIncluded" defaultValue={rate.personsIncluded ?? ""} placeholder={String(b.personsIncluded)} />
-          <Field label={t("extraPersonPrice")} name="extraPersonPrice" defaultValue={rate.extraPersonPriceCents === null ? "" : formatEuro(rate.extraPersonPriceCents)} placeholder={formatEuro(b.extraPersonPriceCents)} />
-          <Field label={t("seatPrice")} name="seatPrice" defaultValue={rate.seatPriceCents === null ? "" : formatEuro(rate.seatPriceCents)} placeholder={formatEuro(b.seatPriceCents)} />
+          <Field label={t("extraPersonPrice")} name="extraPersonPrice" defaultValue={rate.extraPersonPriceCents === null ? "" : formatInputAmount(rate.extraPersonPriceCents, locale)} placeholder={formatInputAmount(b.extraPersonPriceCents, locale)} />
+          <Field label={t("seatPrice")} name="seatPrice" defaultValue={rate.seatPriceCents === null ? "" : formatInputAmount(rate.seatPriceCents, locale)} placeholder={formatInputAmount(b.seatPriceCents, locale)} />
           <Field label={t("oversize")} name="oversizeSurchargePct" defaultValue={rate.oversizeSurchargePct ?? ""} placeholder={String(b.oversizeSurchargePct)} />
           <TriSelect label={t("kidsCount")} name="kidsCountAsPerson" value={rate.kidsCountAsPerson} brandValue={b.kidsCountAsPerson} />
           <TriSelect label={t("seatsEnabled")} name="seatsEnabled" value={rate.seatsEnabled} brandValue={b.seatsEnabled} />

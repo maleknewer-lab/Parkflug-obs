@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { useTranslations } from "next-intl";
 import { notFound } from "next/navigation";
 import { checkInAction, checkOutAction, stepAction } from "@/app/actions/transfers";
@@ -9,8 +9,6 @@ import { allowedBrandIds, brandAllowed } from "@/lib/booking/auth";
 import { isValidBookingCode, normalizeBookingCode } from "@/lib/booking/code";
 import { db } from "@/lib/db";
 import { naturalCompare, suggestSpace } from "@/lib/transfers/space";
-import { formatBerlin } from "@/lib/pricing";
-import { formatEuro } from "@/lib/rates/form";
 import { requirePath } from "@/lib/session";
 import {
   canCheckIn,
@@ -22,6 +20,8 @@ import {
   overstayFeeCents,
 } from "@/lib/transfers";
 import { TRANSFER_SELECT, toTransferBooking } from "@/lib/transfers/server";
+import { ServerText } from "@/components/server-text";
+import { formatAmount, formatDateTime, formatMoney } from "@/lib/i18n";
 
 // Check-in / check-out of one car (all staff roles), as in docs/ui-html/fahrer-checkin.html:
 // header with plate, name and a big call button, the booking facts, then the form for the next step.
@@ -47,6 +47,7 @@ export default async function DriverJobPage({
   params: Promise<{ code: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const locale = await getLocale();
   const me = await requirePath("/driver");
   const [t, tt, ta] = await Promise.all([getTranslations("driver"), getTranslations("transfers"), getTranslations("admin")]);
   const code = normalizeBookingCode((await params).code);
@@ -98,8 +99,8 @@ export default async function DriverJobPage({
       <div className="drv narrow">
         <Link className="btn soft sm drv-back" href="/driver">‹ {t("backToList")}</Link>
 
-        {saved && <div className="banner" role="status">✓ {saved}</div>}
-        {error && <div className="banner warn" role="alert">{error}</div>}
+        {saved && <div className="banner" role="status">✓ <ServerText text={saved} /></div>}
+        {error && <div className="banner warn" role="alert"><ServerText text={error} /></div>}
         {b.status !== "confirmed" && (
           <div className="banner warn">{b.status === "cancelled" ? t("bookingCancelled") : t("bookingUnconfirmed")}</div>
         )}
@@ -126,15 +127,15 @@ export default async function DriverJobPage({
             <dt>{t("persons")}</dt><dd>{personsText(b, tt)}</dd>
             <dt>{t("rate")}</dt><dd>{ta(`service_${b.service}`)} · {ta(`lot_${b.lotType}`)}</dd>
             {b.vehicle && (<><dt>{t("vehicle")}</dt><dd>{b.vehicle}</dd></>)}
-            <dt>{t("arrival")}</dt><dd className="mono">{formatBerlin(b.arrivalAt)}</dd>
-            <dt>{t("return")}</dt><dd className="mono">{formatBerlin(b.departureAt)}</dd>
+            <dt>{t("arrival")}</dt><dd className="mono">{formatDateTime(b.arrivalAt, locale)}</dd>
+            <dt>{t("return")}</dt><dd className="mono">{formatDateTime(b.departureAt, locale)}</dd>
             <dt>{t("payment")}</dt>
-            <dd>{b.paymentMethod ? tt(`pay.${b.paymentMethod}`) : "–"} · {open > 0 ? tt("openAmount", { amount: formatEuro(open) }) : tt("paid")}</dd>
+            <dd>{b.paymentMethod ? tt(`pay.${b.paymentMethod}`) : "–"} · {open > 0 ? tt("openAmount", { amount: formatAmount(open, locale) }) : tt("paid")}</dd>
             {b.space && (<><dt>{t("space")}</dt><dd className="mono">{b.space.label}</dd></>)}
             {b.handover && (
               <>
                 <dt>{tt("checkedIn")}</dt>
-                <dd>{formatBerlin(b.handover.createdAt)} · {b.handover.createdBy.name}{b.handover.mileage !== null ? ` · ${b.handover.mileage} km` : ""}</dd>
+                <dd>{formatDateTime(b.handover.createdAt, locale)} · {b.handover.createdBy.name}{b.handover.mileage !== null ? ` · ${b.handover.mileage} km` : ""}</dd>
               </>
             )}
             {b.pickupDriver && (<><dt>{t("checkedOutBy")}</dt><dd>{b.pickupDriver.name}</dd></>)}
@@ -167,7 +168,7 @@ export default async function DriverJobPage({
                 <label className="check">
                   <input type="checkbox" name="collect" />
                   <span>{t("paymentReceivedNow")}</span>
-                  <span className="r">{formatEuro(open)} €</span>
+                  <span className="r">{formatMoney(open, locale)}</span>
                 </label>
                 <PayChoice />
               </>
@@ -186,7 +187,7 @@ export default async function DriverJobPage({
         )}
 
         {outMode && !pickupDue && (
-          <div className="card pad meta">{t("checkOutFrom", { date: formatBerlin(b.pickupAt), waiting: ta("transfer_waiting_for_pickup") })}</div>
+          <div className="card pad meta">{t("checkOutFrom", { date: formatDateTime(b.pickupAt, locale), waiting: ta("transfer_waiting_for_pickup") })}</div>
         )}
         {outMode && pickupDue && (
           <form action={checkOutAction} className="card pad grid">
@@ -194,14 +195,14 @@ export default async function DriverJobPage({
             {days > 0 && fee > 0 && (
               <label className="check">
                 <input type="checkbox" name="overstay" defaultChecked />
-                <span>{t("latePickup", { days, fee: formatEuro(fee / days) })}</span>
-                <span className="r">+{formatEuro(fee)} €</span>
+                <span>{t("latePickup", { days, fee: formatAmount(fee / days, locale) })}</span>
+                <span className="r">+{formatMoney(fee, locale)}</span>
               </label>
             )}
             {open > 0 || (days > 0 && fee > 0) ? (
               <>
                 <div className="meta">
-                  {t("toCollect", { amount: formatEuro(open) })}{days > 0 && fee > 0 ? ` ${t("withLatePickup", { amount: formatEuro(open + fee) })}` : ""}
+                  {t("toCollect", { amount: formatAmount(open, locale) })}{days > 0 && fee > 0 ? ` ${t("withLatePickup", { amount: formatAmount(open + fee, locale) })}` : ""}
                 </div>
                 <PayChoice />
                 <label className="check">
