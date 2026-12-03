@@ -15,3 +15,17 @@ export function parsePlate(input: string): string | null {
   if (!/[A-ZÄÖÜ]/.test(compact) || !/\d/.test(compact)) return null;
   return p;
 }
+
+// German plate: district 1–3 letters, 1–2 letters, 1–4 digits (no leading 0), optional E (electric) /
+// H (historic). Separators are optional, so "DXP123" and "D-XP 123" both pass. Used on the public form
+// unless the visitor ticks "Ausländisches Kennzeichen".
+const GERMAN_COMPACT = /^[A-ZÄÖÜ]{2,5}[1-9]\d{0,3}[EH]?$/;
+
+/** Does a plate (already accepted by parsePlate) have the German format? */
+export function isGermanPlate(plate: string): boolean {
+  const p = normalizePlate(plate);
+  const groups = p.split(/[ -]/);
+  if (groups.length > 3) return false;
+  if (groups.length >= 2 && !/^[A-ZÄÖÜ]{1,3}$/.test(groups[0])) return false;
+  return GERMAN_COMPACT.test(p.replace(/[ -]/g, ""));
+}

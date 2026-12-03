@@ -3,14 +3,14 @@
 // lib/pricing). Nothing price-related is ever taken from the browser. Creates no booking.
 import { db } from "@/lib/db";
 import { berlinDateKey, dateColumnKey, formatBerlin, type PriceResult } from "@/lib/pricing";
-import { blockedMessage, LOT_FULL_MESSAGE, lotHasRoom } from "./availability";
+import { blockedMessage, isPublicRate, LOT_FULL_MESSAGE, lotHasRoom } from "./availability";
 import { checkLeadTime } from "./rules";
 import { checkWindow, windowFullMessage, type Ride } from "./capacity";
 import { parseQuoteParams, type QuoteData } from "./quote";
 import { computeBookingPrice, lotDayCounts, type PricedExtra } from "./server";
 
 export async function loadPublicBrand(slug: string) {
-  return db.brand.findFirst({
+  const brand = await db.brand.findFirst({
     where: { slug, active: true },
     select: {
       id: true,
@@ -39,7 +39,7 @@ export async function loadPublicBrand(slug: string) {
         // Only rates that can actually be priced: active AND with a base price table
         where: { active: true, priceTables: { some: { seasonId: null } } },
         orderBy: { sort: "asc" },
-        select: { id: true, name: true, service: true, lotType: true, seatsEnabled: true, locationId: true },
+        select: { id: true, name: true, service: true, lotType: true, seatsEnabled: true, locationId: true, publicVisible: true },
       },
       extras: {
         where: { active: true },
@@ -48,6 +48,8 @@ export async function loadPublicBrand(slug: string) {
       },
     },
   });
+  // Staff-only rates and leftover "[PLACEHOLDER]" seed rates are never offered to visitors
+  return brand && { ...brand, rates: brand.rates.filter(isPublicRate) };
 }
 
 export type PublicBrand = NonNullable<Awaited<ReturnType<typeof loadPublicBrand>>>;

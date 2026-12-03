@@ -2,6 +2,7 @@
 // Dates come from <input type="datetime-local"> and are Berlin wall-clock time.
 
 import { berlinLocalToDate, calendarDaysInclusive } from "../pricing/dates";
+import { parseFlightNumber } from "./flight-number";
 import { parsePlate } from "./plate";
 import { parseEuro, parseIntIn } from "../rates/form";
 
@@ -84,10 +85,9 @@ export function parseBookingForm(
     return parseEuro(v) ?? fail(`${label}: ungültiger Betrag`);
   };
   const flight = (name: string, label: string): string | null => {
-    const v = val(name).toUpperCase().replace(/\s+/g, "");
-    if (v === "") return null;
-    if (!/^[A-Z0-9]{3,8}$/.test(v)) fail(`${label}: ungültige Flugnummer (z. B. EW9421)`);
-    return v;
+    const v = val(name);
+    if (v.trim() === "") return null;
+    return parseFlightNumber(v) ?? fail(`${label}: ungültige Flugnummer (z. B. EW9421)`);
   };
 
   try {

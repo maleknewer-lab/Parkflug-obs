@@ -24,11 +24,24 @@ export type RateRow = {
   id: string;
   name: string;
   active: boolean;
+  publicVisible: boolean;
   service: keyof typeof SERVICE_LABEL;
   lotType: keyof typeof LOT_LABEL;
   location: { name: string; capacity: number };
   priceTables: Table[];
 };
+
+/** Status chips of a rate: active / inactive, and whether visitors can book it on the booking page. */
+export function RateChips({ rate }: { rate: { name: string; active: boolean; publicVisible: boolean } }) {
+  const placeholder = /^\s*\[PLACEHOLDER\]/i.test(rate.name);
+  return (
+    <>
+      <span className={`ui-chip ${rate.active ? "ok" : "warn"}`}>{rate.active ? "aktiv" : "inaktiv"}</span>
+      {rate.active && !rate.publicVisible && <span className="ui-chip">nur intern</span>}
+      {placeholder && <span className="ui-chip warn" title="Namen ändern, sonst nie auf der Buchungsseite">Platzhalter-Name · nicht öffentlich</span>}
+    </>
+  );
+}
 
 const MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
 const DEFAULT_COLOR = "#7b8494";
@@ -184,7 +197,7 @@ export function RatePriceCard({ brandId, rate, seasons, selected }: { brandId: s
           </div>
         </div>
         <span style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <span className={`ui-chip ${rate.active ? "ok" : "warn"}`}>{rate.active ? "aktiv" : "inaktiv"}</span>
+          <RateChips rate={rate} />
           <Link className="btn soft sm" href={`/admin/rates/${rate.id}`}>Einstellungen</Link>
         </span>
       </div>

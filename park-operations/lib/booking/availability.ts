@@ -30,5 +30,19 @@ export function lotHasRoom(carsPerDay: number[], capacity: number): boolean {
   return capacity <= 0 || carsPerDay.every((c) => c + 1 <= capacity);
 }
 
+/** From this peak occupancy (%) the public rate card says "Fast ausgebucht". */
+export const ALMOST_FULL_PCT = 85;
+
+/** "Fast ausgebucht": the lot has a capacity and is at least ALMOST_FULL_PCT full on a stay day. */
+export function isAlmostFull(carsPerDay: number[], capacity: number): boolean {
+  if (capacity <= 0 || carsPerDay.length === 0) return false;
+  return Math.max(...carsPerDay) * 100 >= ALMOST_FULL_PCT * capacity;
+}
+
+/** Rates the public booking page may show: staff-only rates and leftover seed placeholders never. */
+export function isPublicRate(r: { publicVisible: boolean; name: string }): boolean {
+  return r.publicVisible && !/^\s*\[PLACEHOLDER\]/i.test(r.name);
+}
+
 export const LOT_FULL_MESSAGE =
   "Für diesen Zeitraum ist der Parkplatz leider ausgebucht. Bitte wählen Sie einen anderen Tarif oder Zeitraum oder rufen Sie uns an.";

@@ -266,6 +266,8 @@ model Rate {
   service    Service
   lotType    LotType
   active     Boolean  @default(true)
+  // false = staff only (admin "Neue Buchung"), never on the public booking page
+  publicVisible Boolean @default(true)
   sort       Int      @default(0)
 
   // Optional overrides of the brand's person/seat/surcharge settings (null = use brand value)
