@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { getTranslations } from "next-intl/server";
 import { createBlockedPeriodAction, deleteBlockedPeriodAction, updateCapacityAction } from "@/app/actions/occupancy";
 import { Message } from "../rates/ui";
 import { allowedBrandIds, requireOffice } from "@/lib/booking/auth";
@@ -7,7 +8,6 @@ import { db } from "@/lib/db";
 import { dailyOccupancy, occupancyPct } from "@/lib/occupancy";
 import { berlinDateKey } from "@/lib/pricing/dates";
 import { dateColumnKey, formatBerlin } from "@/lib/pricing";
-import { TRANSFER_LABEL } from "@/lib/transfers";
 import { berlinDayRange, shiftDay } from "@/lib/transfers/day";
 
 // Belegung (admin + Büro), like docs/ui-html/belegung.html: occupancy of the next 30 days against the
@@ -20,6 +20,7 @@ const dayLabel = (k: string) => `${k.slice(8, 10)}.${k.slice(5, 7)}.`;
 export default async function OccupancyPage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string }> }) {
   const sp = await searchParams;
   const me = await requireOffice();
+  const [t, ta] = await Promise.all([getTranslations("adminOccupancy"), getTranslations("admin")]);
   const allowed = await allowedBrandIds(me.id);
   const brandWhere = allowed === "all" ? {} : { brandId: { in: allowed } };
   const now = new Date();
@@ -63,17 +64,17 @@ export default async function OccupancyPage({ searchParams }: { searchParams: Pr
     <div className="page">
       <div className="ui-ph">
         <div>
-          <h1>Belegung</h1>
-          <p>{onLot.length} {onLot.length === 1 ? "Fahrzeug" : "Fahrzeuge"} auf dem Platz · {capacity > 0 ? `${capacity} Stellplätze` : "Kapazität nicht hinterlegt"}</p>
+          <h1>{t("title")}</h1>
+          <p>{t("onLot", { n: onLot.length })} · {capacity > 0 ? t("spaces", { n: capacity }) : t("noCapacity")}</p>
         </div>
       </div>
 
       <Message saved={sp.saved} error={sp.error} />
 
       <section className="card pad ui-stack" style={{ gap: 8 }}>
-        <div className="ui-sec-t">Auslastung 30 Tage</div>
+        <div className="ui-sec-t">{t("occupancy30")}</div>
         <div className="occ-chart">
-          <svg viewBox={`0 0 ${W} ${H + 18}`} role="img" aria-label="Auslastung der nächsten 30 Tage" preserveAspectRatio="none">
+          <svg viewBox={`0 0 ${W} ${H + 18}`} role="img" aria-label={t("chartLabel")} preserveAspectRatio="none">
             {capacity > 0 && <line className="occ-cap" x1={0} x2={W} y1={H - (capacity / max) * H} y2={H - (capacity / max) * H} />}
             {days.map((k, i) => {
               const n = occ.get(k) ?? 0;
@@ -82,7 +83,7 @@ export default async function OccupancyPage({ searchParams }: { searchParams: Pr
               return (
                 <g key={k}>
                   <rect className={`occ-bar${pct >= 95 ? " full" : pct >= 85 ? " high" : ""}`} x={i * 24 + 3} y={H - h} width={18} height={h} rx={3}>
-                    <title>{`${dayLabel(k)}: ${n} Fahrzeuge${capacity ? ` (${pct} %)` : ""}`}</title>
+                    <title>{`${dayLabel(k)}: ${t("vehicles", { n })}${capacity ? ` (${pct} %)` : ""}`}</title>
                   </rect>
                   {i % 5 === 0 && <text className="occ-lbl" x={i * 24 + 12} y={H + 14}>{dayLabel(k)}</text>}
                 </g>
@@ -91,25 +92,25 @@ export default async function OccupancyPage({ searchParams }: { searchParams: Pr
           </svg>
         </div>
         <details className="ui-details">
-          <summary>Werte als Tabelle</summary>
+          <summary>{t("asTable")}</summary>
           <div className="ui-stack" style={{ paddingTop: 8, gap: 2 }}>
             {days.map((k) => (
               <div key={k} className="ui-kv"><span className="ui-mono">{dayLabel(k)}</span><span>{occ.get(k) ?? 0}{capacity ? ` · ${occupancyPct(occ.get(k) ?? 0, capacity)} %` : ""}</span></div>
             ))}
           </div>
         </details>
-        {capacity === 0 && <span className="ui-meta">Für die Prozentwerte die Kapazität der Parkplätze hinterlegen.</span>}
+        {capacity === 0 && <span className="ui-meta">{t("capacityHint")}</span>}
         {me.role === "admin" && (
           <details className="ui-details">
-            <summary>Stellplätze je Parkplatz</summary>
+            <summary>{t("spacesPerLot")}</summary>
             <div className="ui-stack" style={{ paddingTop: 8 }}>
               {locations.map((l) => (
                 <form key={l.id} action={updateCapacityAction} className="ui-kv">
                   <input type="hidden" name="id" value={l.id} />
                   <span>{l.brand.name} · {l.name}</span>
                   <span style={{ display: "flex", gap: 8 }}>
-                    <input className="ui-inp ui-mono" name="capacity" defaultValue={l.capacity} inputMode="numeric" style={{ width: 110 }} aria-label={`Stellplätze ${l.name}`} />
-                    <button className="btn soft sm" type="submit">Speichern</button>
+                    <input className="ui-inp ui-mono" name="capacity" defaultValue={l.capacity} inputMode="numeric" style={{ width: 110 }} aria-label={t("spacesOf", { name: l.name })} />
+                    <button className="btn soft sm" type="submit">{ta("save")}</button>
                   </span>
                 </form>
               ))}
@@ -119,43 +120,43 @@ export default async function OccupancyPage({ searchParams }: { searchParams: Pr
       </section>
 
       <section className="card pad ui-stack">
-        <div className="ui-sec-t" style={{ marginBottom: 0 }}>Gesperrte Tage</div>
-        <span className="ui-meta">An diesen Tagen ist online keine Anreise und keine Rückkehr buchbar (Parken über diese Tage geht). Mitarbeiter können trotzdem buchen. Ist ein Parkplatz voll (Stellplätze oben), wird online ebenfalls nicht mehr gebucht.</span>
-        {blocks.length === 0 && <span className="ui-meta">Keine gesperrten Tage.</span>}
+        <div className="ui-sec-t" style={{ marginBottom: 0 }}>{t("blockedDays")}</div>
+        <span className="ui-meta">{t("blockedHint")}</span>
+        {blocks.length === 0 && <span className="ui-meta">{t("noBlocked")}</span>}
         {blocks.map((b) => (
           <form key={b.id} action={deleteBlockedPeriodAction} className="ui-kv">
             <input type="hidden" name="id" value={b.id} />
             <span>
               <b className="ui-mono">{b.startDate.getTime() === b.endDate.getTime() ? de(b.startDate) : `${de(b.startDate)} – ${de(b.endDate)}`}</b>
-              {" · "}{b.brand.name}{b.location ? ` · ${b.location.name}` : " · alle Parkplätze"}{b.reason ? ` · ${b.reason}` : ""}
+              {" · "}{b.brand.name}{b.location ? ` · ${b.location.name}` : t("allLotsSuffix")}{b.reason ? ` · ${b.reason}` : ""}
             </span>
-            {me.role === "admin" && <button className="btn soft sm" type="submit">Aufheben</button>}
+            {me.role === "admin" && <button className="btn soft sm" type="submit">{t("unblock")}</button>}
           </form>
         ))}
         {me.role === "admin" && (
           <form action={createBlockedPeriodAction} className="ui-kgrid">
-            <label className="ui-field"><span>Marke</span>
+            <label className="ui-field"><span>{ta("brand")}</span>
               <select className="ui-inp" name="brandId" required>{brands.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
             </label>
-            <label className="ui-field"><span>Parkplatz</span>
+            <label className="ui-field"><span>{t("lot")}</span>
               <select className="ui-inp" name="locationId" defaultValue="">
-                <option value="">Alle Parkplätze der Marke</option>
+                <option value="">{t("allLotsOfBrand")}</option>
                 {locations.map((l) => <option key={l.id} value={l.id}>{l.brand.name} · {l.name}</option>)}
               </select>
             </label>
-            <label className="ui-field"><span>Von</span><input className="ui-inp" type="date" name="from" required /></label>
-            <label className="ui-field"><span>Bis (leer = ein Tag)</span><input className="ui-inp" type="date" name="to" /></label>
-            <label className="ui-field"><span>Grund (optional)</span><input className="ui-inp" name="reason" maxLength={80} placeholder="z. B. Betriebsferien" /></label>
-            <div><button className="btn" type="submit">Tage sperren</button></div>
+            <label className="ui-field"><span>{t("from")}</span><input className="ui-inp" type="date" name="from" required /></label>
+            <label className="ui-field"><span>{t("toEmpty")}</span><input className="ui-inp" type="date" name="to" /></label>
+            <label className="ui-field"><span>{t("reason")}</span><input className="ui-inp" name="reason" maxLength={80} placeholder={t("reasonPh")} /></label>
+            <div><button className="btn" type="submit">{t("block")}</button></div>
           </form>
         )}
       </section>
 
       <div className="card ui-scroll">
         <table className="ui-tbl">
-          <thead><tr><th>Fahrzeug</th><th>Kunde</th><th>Platz</th><th>Abholung</th><th>Status</th></tr></thead>
+          <thead><tr><th>{t("colVehicle")}</th><th>{t("colCustomer")}</th><th>{t("colSpace")}</th><th>{t("colPickup")}</th><th>{t("colStatus")}</th></tr></thead>
           <tbody>
-            {onLot.length === 0 && <tr><td colSpan={5} className="ui-meta" style={{ padding: 18 }}>Zurzeit kein Fahrzeug auf dem Platz.</td></tr>}
+            {onLot.length === 0 && <tr><td colSpan={5} className="ui-meta" style={{ padding: 18 }}>{t("noneOnLot")}</td></tr>}
             {onLot.map(withContact).map((b) => (
               <tr key={b.id}>
                 <td><span className="ui-plate">{b.plate}</span>{b.vehicle && <div className="ui-meta">{b.vehicle}</div>}</td>
@@ -164,8 +165,8 @@ export default async function OccupancyPage({ searchParams }: { searchParams: Pr
                   {b.customer.phone && <div><a href={`tel:${b.customer.phone}`}>{b.customer.phone}</a></div>}
                 </td>
                 <td className="ui-mono">{b.space?.label ?? "—"}</td>
-                <td className="ui-mono">{formatBerlin(b.departureAt)}{b.departureAt < now ? <> <span className="ui-chip warn">überfällig</span></> : null}</td>
-                <td><span className="ui-chip info">{TRANSFER_LABEL[b.transferStatus]}</span></td>
+                <td className="ui-mono">{formatBerlin(b.departureAt)}{b.departureAt < now ? <> <span className="ui-chip warn">{t("overdue")}</span></> : null}</td>
+                <td><span className="ui-chip info">{ta(`transfer_${b.transferStatus}`)}</span></td>
               </tr>
             ))}
           </tbody>

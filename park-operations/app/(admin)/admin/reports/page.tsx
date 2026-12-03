@@ -1,27 +1,30 @@
 import Link from "next/link";
+import { useTranslations } from "next-intl";
+import { getTranslations } from "next-intl/server";
 import { RevenueChart } from "@/components/revenue-chart";
 import { allowedBrandIds } from "@/lib/booking/auth";
 import { db } from "@/lib/db";
 import { berlinDateKey } from "@/lib/pricing/dates";
-import { barPct, euroDe, METHOD_LABEL, parseReportParams, SOURCE_LABEL, summarizeRevenue, type Part } from "@/lib/reports/revenue";
+import { barPct, euroDe, parseReportParams, summarizeRevenue, type Part } from "@/lib/reports/revenue";
 import { loadRevenueRows, loadRevenueSeries } from "@/lib/reports/server";
 import { requireRole } from "@/lib/session";
 
 const dmy = (key: string) => `${key.slice(8, 10)}.${key.slice(5, 7)}.${key.slice(0, 4)}`;
 
 function Bars<K extends string>({ title, parts, label, hint }: { title: string; parts: Part<K>[]; label: (k: K) => string; hint?: string }) {
+  const t = useTranslations("adminReports");
   const max = Math.max(0, ...parts.map((p) => p.cents));
   return (
     <section className="card pad ui-stack" style={{ gap: 12 }}>
       <div className="ui-sec-t" style={{ marginBottom: 0 }}>{title}</div>
-      {parts.length === 0 && <span className="ui-meta">Kein Umsatz im Zeitraum.</span>}
+      {parts.length === 0 && <span className="ui-meta">{t("noRevenue")}</span>}
       {parts.map((p) => (
         <div key={p.key} className="ui-bar-row">
           <div className="ui-bar-head">
             <b>{label(p.key)}</b>
             <span className="ui-mono">
-              {euroDe(p.cents)} · {p.count} {p.count === 1 ? "Vorgang" : "Vorgänge"}
-              {p.commissionCents > 0 ? ` · Provision ${euroDe(p.commissionCents)}` : ""}
+              {euroDe(p.cents)} · {t("transactions", { n: p.count })}
+              {p.commissionCents > 0 ? t("commissionSuffix", { amount: euroDe(p.commissionCents) }) : ""}
             </span>
           </div>
           <div className="ui-bar-track"><div className="ui-bar-fill" style={{ width: `${barPct(p.cents, max)}%` }} /></div>
@@ -37,6 +40,7 @@ function Bars<K extends string>({ title, parts, label, hint }: { title: string; 
 // (partner bookings by arrival date), see lib/reports/revenue.ts.
 export default async function ReportsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const me = await requireRole("admin");
+  const [t, ta] = await Promise.all([getTranslations("adminReports"), getTranslations("admin")]);
   const sp = await searchParams;
   const today = berlinDateKey(new Date());
   const f = parseReportParams(sp, today);
@@ -55,28 +59,28 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     <div className="page">
       <div className="ui-ph">
         <div>
-          <h1>Auswertung</h1>
-          <p>{dmy(f.from)} – {dmy(f.to)} · nach Zahlungseingang{f.brandId ? ` · ${brandName.get(f.brandId) ?? ""}` : ""}</p>
+          <h1>{t("title")}</h1>
+          <p>{dmy(f.from)} – {dmy(f.to)} · {t("byPaymentDate")}{f.brandId ? ` · ${brandName.get(f.brandId) ?? ""}` : ""}</p>
         </div>
-        <Link className="btn soft" href="/admin/invoices">Rechnungen &amp; Monatsexport →</Link>
+        <Link className="btn soft" href="/admin/invoices">{t("invoicesLink")}</Link>
       </div>
 
-      <RevenueChart days={series.days} values={series.values} title={f.brandId ? `Umsatz ${brandName.get(f.brandId) ?? ""}` : "Umsatz"} />
+      <RevenueChart days={series.days} values={series.values} title={f.brandId ? t("revenueBrand", { brand: brandName.get(f.brandId) ?? "" }) : t("revenue")} />
 
       <form method="get" className="ui-bar">
         <label className="ui-field">
-          <span>Von</span>
+          <span>{t("from")}</span>
           <input className="ui-inp" type="date" name="from" defaultValue={f.from} max={today} />
         </label>
         <label className="ui-field">
-          <span>Bis</span>
+          <span>{t("to")}</span>
           <input className="ui-inp" type="date" name="to" defaultValue={f.to} max={today} />
         </label>
         {brands.length > 1 && (
           <label className="ui-field">
-            <span>Marke</span>
+            <span>{ta("brand")}</span>
             <select className="ui-inp" name="brand" defaultValue={f.brandId ?? ""}>
-              <option value="">Alle Marken</option>
+              <option value="">{ta("allBrands")}</option>
               {brands.map((b) => (
                 <option key={b.id} value={b.id}>{b.name}</option>
               ))}
@@ -84,31 +88,31 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           </label>
         )}
         <div className="ui-bar-btns">
-          <button className="btn" type="submit">Anzeigen</button>
-          <Link className="btn soft" href="/admin/reports">Dieser Monat</Link>
+          <button className="btn" type="submit">{t("show")}</button>
+          <Link className="btn soft" href="/admin/reports">{t("thisMonth")}</Link>
         </div>
       </form>
 
       <div className="kpis">
         <div className="card kpi hero">
-          <span className="l">Umsatz (brutto)</span>
+          <span className="l">{t("kpiGross")}</span>
           <span className="v num">{euroDe(s.totalCents)}</span>
-          <span className="s">{s.count} Zahlungen / Partnerbuchungen</span>
+          <span className="s">{t("kpiCount", { n: s.count })}</span>
         </div>
         <div className="card kpi">
-          <span className="l">Provision Partner</span>
+          <span className="l">{t("kpiCommission")}</span>
           <span className="v num">{euroDe(-s.commissionCents)}</span>
         </div>
         <div className="card kpi">
-          <span className="l">Netto nach Provision</span>
+          <span className="l">{t("kpiNet")}</span>
           <span className="v num">{euroDe(s.netAfterCommissionCents)}</span>
         </div>
       </div>
 
-      <Bars title="Umsatz nach Zahlart" parts={s.byMethod} label={(k) => METHOD_LABEL[k]}
-        hint="Bar, EC und Online nach Zahlungsdatum (Online abzüglich Erstattungen); Partner nach Anreisetag." />
-      <Bars title="Umsatz nach Quelle" parts={s.bySource} label={(k) => SOURCE_LABEL[k]} />
-      {brands.length > 1 && !f.brandId && <Bars title="Umsatz nach Marke" parts={s.byBrand} label={(k) => brandName.get(k) ?? "—"} />}
+      <Bars title={t("byMethod")} parts={s.byMethod} label={(k) => ta(`pay_${k}`)}
+        hint={t("byMethodHint")} />
+      <Bars title={t("bySource")} parts={s.bySource} label={(k) => ta(`source_${k}`)} />
+      {brands.length > 1 && !f.brandId && <Bars title={t("byBrand")} parts={s.byBrand} label={(k) => brandName.get(k) ?? "—"} />}
     </div>
   );
 }
